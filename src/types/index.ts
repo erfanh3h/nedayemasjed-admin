@@ -44,6 +44,20 @@ export interface HomeSectionItem {
   limit: number
 }
 
+export interface CampaignCategoryItem {
+  id: string
+  label: string
+  order: number
+}
+
+export interface HeaderHighlightItem {
+  id: string
+  title: string
+  url: string
+  badge: string
+  enabled: boolean
+}
+
 export interface SiteSettings {
   site_name: string
   site_subtitle: string
@@ -90,21 +104,32 @@ export interface SiteSettings {
     enable_user_registration: boolean
     enable_otp_login: boolean
     enable_password_login: boolean
+    enable_direct_gateway: boolean
+    direct_gateway_note: string
     active_payment_gateway: 'sandbox' | 'zarinpal' | 'zibal'
     zarinpal_merchant_id: string
     zibal_merchant_id: string
+    enable_card_transfer: boolean
+    card_number: string
+    card_holder_name: string
     sms_provider: 'sandbox' | 'kavenegar' | 'smsir'
     sms_api_key: string
+    zikr_enabled: boolean
+    zikr_title: string
+    zikr_phrase: string
+    zikr_goal: number
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
+  campaign_categories: CampaignCategoryItem[]
+  header_highlights: HeaderHighlightItem[]
   custom_css: string
 }
 
 export interface CustomFieldSchema {
   name: string
   label: string
-  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea'
+  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
   required: boolean
   options: string[]
   placeholder: string
@@ -130,6 +155,7 @@ export interface EventItem {
   custom_fields: CustomFieldSchema[]
   status: 'published' | 'draft' | 'closed'
   is_featured: boolean
+  show_in_header?: boolean
   created_at: string
 }
 
@@ -159,6 +185,7 @@ export interface PostItem {
   eitaa_message_url: string
   is_pinned: boolean
   is_published: boolean
+  show_in_header?: boolean
   views_count: number
   created_at: string
 }
@@ -168,7 +195,7 @@ export interface CampaignItem {
   title: string
   slug: string
   description: string
-  category: 'charity' | 'construction' | 'nazr' | 'cultural' | 'general'
+  category: string
   cover_image_url: string
   goal_amount_toman: number
   collected_amount_toman: number
@@ -176,6 +203,7 @@ export interface CampaignItem {
   allow_guest: boolean
   is_active: boolean
   is_featured: boolean
+  show_in_header?: boolean
 }
 
 export interface PaymentItem {
@@ -183,13 +211,33 @@ export interface PaymentItem {
   tracking_code: string
   ref_id: string | null
   gateway: string
+  payment_method?: string
   purpose: string
   target_title: string
   amount_toman: number
   actor_type: 'user' | 'guest'
   full_name: string
   mobile: string
-  status: 'pending' | 'paid' | 'failed'
+  receipt_image_url?: string
+  receipt_analysis?: {
+    risk_score: number
+    auto_approved: boolean
+    warnings: string[]
+  }
+  verification_mode?: string
+  admin_note?: string
+  status: 'pending' | 'pending_review' | 'paid' | 'failed'
+  created_at: string
+}
+
+export interface FaqItem {
+  id: string
+  question: string
+  answer: string
+  category: string
+  asked_by: string
+  is_published: boolean
+  is_featured: boolean
   created_at: string
 }
 

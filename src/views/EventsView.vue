@@ -28,6 +28,7 @@ const form = reactive({
   cover_image_url: '',
   status: 'published' as EventItem['status'],
   is_featured: false,
+  show_in_header: false,
   custom_fields: [] as CustomFieldSchema[],
 })
 
@@ -47,6 +48,7 @@ function resetForm() {
   form.cover_image_url = ''
   form.status = 'published'
   form.is_featured = false
+  form.show_in_header = false
   form.custom_fields = []
 }
 
@@ -66,6 +68,7 @@ function editEvent(evt: EventItem) {
   form.cover_image_url = evt.cover_image_url
   form.status = evt.status
   form.is_featured = evt.is_featured
+  form.show_in_header = Boolean(evt.show_in_header)
   form.custom_fields = JSON.parse(JSON.stringify(evt.custom_fields || []))
   showForm.value = true
 }
@@ -128,6 +131,10 @@ async function changeRegStatus(regId: string, status: EventRegistrationItem['sta
   await loadEvents()
 }
 
+function downloadRegsCsv(eventId: string) {
+  AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/registrations.csv`, `event-${eventId}-registrations.csv`)
+}
+
 onMounted(loadEvents)
 </script>
 
@@ -176,6 +183,7 @@ onMounted(loadEvents)
           <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده (Login Required)</strong> — مهمان اجازه ثبت‌نام ندارد</label>
           <label><input v-model="form.is_paid" type="checkbox" /> رویداد دارای شهریه است</label>
           <label><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
+          <label><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر اصلی سایت</label>
         </div>
 
         <div v-if="form.is_paid" class="field">
@@ -197,6 +205,8 @@ onMounted(loadEvents)
               <option value="select">لیست انتخابی</option>
               <option value="checkbox">تیک تایید</option>
               <option value="textarea">متن چندخطی</option>
+              <option value="image">ارسال تصویر توسط کاربر</option>
+              <option value="file">ارسال فایل / مدرک (PDF/تصویر)</option>
             </select>
             <input
               v-if="cf.field_type === 'select'"
@@ -242,20 +252,31 @@ onMounted(loadEvents)
     </div>
 
     <div v-if="selectedEventForRegs" class="card" style="margin-top: 20px">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap">
         <h3 style="margin: 0">فهرست ثبت‌نام‌های «{{ selectedEventForRegs.title }}»</h3>
-        <button class="btn btn-outline btn-sm" @click="selectedEventForRegs = null">بستن</button>
+        <div style="display: flex; gap: 8px">
+          <button class="btn btn-accent btn-sm" @click="downloadRegsCsv(selectedEventForRegs.id)">خروجی CSV</button>
+          <button class="btn btn-outline btn-sm" @click="selectedEventForRegs = null">بستن</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>کد پیگیری</th><th>نام</th><th>موبایل</th><th>نوع</th><th>پاسخ‌ها</th><th>وضعیت</th></tr></thead>
+          <thead><tr><th>کد پیگیری</th><th>نام</th><th>موبایل</th><th>نوع</th><th>پاسخ‌ها و فایل‌ها</th><th>وضعیت</th></tr></thead>
           <tbody>
             <tr v-for="r in registrations" :key="r.id">
               <td dir="ltr">{{ r.tracking_code }}</td>
               <td>{{ r.full_name }}</td>
               <td dir="ltr">{{ r.mobile }}</td>
               <td><span class="badge" :class="r.actor_type === 'user' ? 'badge-green' : ''">{{ r.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
-              <td>{{ JSON.stringify(r.answers) }}</td>
+              <td>
+                <div v-for="(val, key) in r.answers" :key="String(key)" style="font-size: 0.82rem">
+                  <strong>{{ key }}:</strong>
+                  <a v-if="typeof val === 'string' && val.startsWith('/media/')" :href="val" target="_blank" style="color: var(--accent)">
+                    مشاهده فایل پیوست ↗
+                  </a>
+                  <span v-else> {{ val }}</span>
+                </div>
+              </td>
               <td>
                 <select :value="r.status" class="select" @change="changeRegStatus(r.id, ($event.target as HTMLSelectElement).value as EventRegistrationItem['status'])">
                   <option value="confirmed">تاییدشده</option>

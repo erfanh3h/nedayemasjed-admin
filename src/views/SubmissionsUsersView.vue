@@ -1,22 +1,65 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
+import { Plus, Trash2 } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { PublicUserItem, SubmissionItem } from '../types'
+import type { FaqItem, PublicUserItem, SubmissionItem } from '../types'
 
 const submissions = ref<SubmissionItem[]>([])
 const users = ref<PublicUserItem[]>([])
+const faqs = ref<FaqItem[]>([])
+const showFaqForm = ref(false)
+
+const faqForm = reactive({
+  question: '',
+  answer: '',
+  category: 'احکام و معارف',
+  is_published: true,
+  is_featured: false,
+})
 
 async function loadAll() {
-  const [sRes, uRes] = await Promise.all([AdminApi.getSubmissions(), AdminApi.getUsers()])
-  submissions.value = sRes.items
-  users.value = uRes.items
+  const tasks: Promise<unknown>[] = []
+  if (adminStore.hasPermission('submissions.manage')) {
+    tasks.push(AdminApi.getSubmissions().then((r) => (submissions.value = r.items)))
+    tasks.push(AdminApi.getFaqs().then((r) => (faqs.value = r.items)))
+  }
+  if (adminStore.hasPermission('users.manage')) {
+    tasks.push(AdminApi.getUsers().then((r) => (users.value = r.items)))
+  }
+  await Promise.all(tasks)
 }
 
 async function updateSubStatus(id: string, status: string) {
   await AdminApi.updateSubmission(id, { status })
   adminStore.toast('وضعیت پیام تغییر کرد.', 'success')
+  await loadAll()
+}
+
+async function createFaq() {
+  await AdminApi.createFaq({ ...faqForm })
+  faqForm.question = ''
+  faqForm.answer = ''
+  showFaqForm.value = false
+  adminStore.toast('پرسش و پاسخ ثبت شد.', 'success')
+  await loadAll()
+}
+
+async function saveFaqRow(f: FaqItem) {
+  await AdminApi.updateFaq(f.id, {
+    question: f.question,
+    answer: f.answer,
+    category: f.category,
+    is_published: f.is_published,
+    is_featured: f.is_featured,
+  })
+  adminStore.toast('پاسخ ذخیره شد.', 'success')
+  await loadAll()
+}
+
+async function deleteFaq(id: string) {
+  await AdminApi.deleteFaq(id)
   await loadAll()
 }
 
@@ -31,9 +74,46 @@ onMounted(loadAll)
 
 <template>
   <AdminLayout>
-    <h1 style="margin-top: 0">پیام‌ها، درخواست‌های مهمان و کاربران عضو</h1>
+    <h1 style="margin-top: 0">پیام‌ها، پرسش و پاسخ و کاربران عضو</h1>
 
-    <div class="card table-wrap" style="margin-bottom: 20px">
+    <div v-if="adminStore.hasPermission('submissions.manage')" class="card table-wrap" style="margin-bottom: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+        <h3 style="margin: 0">مدیریت پرسش و پاسخ شرعی / فرهنگی ({{ faqs.length }})</h3>
+        <button class="btn btn-accent btn-sm" @click="showFaqForm = !showFaqForm"><Plus :size="14" /> افزودن سوال</button>
+      </div>
+
+      <form v-if="showFaqForm" class="grid-2" style="margin-bottom: 14px" @submit.prevent="createFaq">
+        <input v-model="faqForm.question" class="input" placeholder="متن پرسش" required />
+        <input v-model="faqForm.category" class="input" placeholder="دسته‌بندی" />
+        <textarea v-model="faqForm.answer" class="textarea" style="grid-column: 1 / -1" rows="2" placeholder="پاسخ" />
+        <div style="display: flex; gap: 12px">
+          <label><input v-model="faqForm.is_published" type="checkbox" /> منتشرشده</label>
+          <label><input v-model="faqForm.is_featured" type="checkbox" /> ویژه</label>
+        </div>
+        <div><button type="submit" class="btn btn-primary btn-sm">ثبت</button></div>
+      </form>
+
+      <table>
+        <thead><tr><th>پرسش و پاسخ</th><th>دسته</th><th>انتشار</th><th>عملیات</th></tr></thead>
+        <tbody>
+          <tr v-for="f in faqs" :key="f.id">
+            <td>
+              <strong>{{ f.question }}</strong>
+              <div class="muted" style="font-size: 0.78rem">پرسش‌کننده: {{ f.asked_by || 'مدیریت' }}</div>
+              <textarea v-model="f.answer" class="textarea" rows="2" placeholder="پاسخ را بنویسید..." style="margin-top: 6px" />
+            </td>
+            <td>{{ f.category }}</td>
+            <td><input v-model="f.is_published" type="checkbox" /></td>
+            <td style="display: flex; gap: 6px">
+              <button class="btn btn-primary btn-sm" @click="saveFaqRow(f)">ذخیره</button>
+              <button class="btn btn-danger btn-sm" @click="deleteFaq(f.id)"><Trash2 :size="14" /></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-if="adminStore.hasPermission('submissions.manage')" class="card table-wrap" style="margin-bottom: 20px">
       <h3 style="margin-top: 0">پیام‌ها و درخواست‌های ارسال‌شده ({{ submissions.length }})</h3>
       <table>
         <thead><tr><th>کد</th><th>نوع</th><th>فرستنده</th><th>موبایل</th><th>موضوع و متن</th><th>وضعیت</th></tr></thead>
@@ -56,7 +136,7 @@ onMounted(loadAll)
       </table>
     </div>
 
-    <div class="card table-wrap">
+    <div v-if="adminStore.hasPermission('users.manage')" class="card table-wrap">
       <h3 style="margin-top: 0">کاربران عضو وب‌سایت ({{ users.length }})</h3>
       <table>
         <thead><tr><th>نام</th><th>موبایل</th><th>ایمیل</th><th>وضعیت</th><th>عملیات</th></tr></thead>

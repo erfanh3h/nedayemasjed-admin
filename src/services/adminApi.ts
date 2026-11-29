@@ -4,6 +4,7 @@ import type {
   CampaignItem,
   EventItem,
   EventRegistrationItem,
+  FaqItem,
   MediaItem,
   PaymentItem,
   PermissionMeta,
@@ -157,6 +158,12 @@ export class AdminApi {
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/admin/payments${suffix}`)
   }
+  static reviewCardPayment(id: string, decision: 'approve' | 'reject', admin_note = ''): Promise<PaymentItem> {
+    return this.request(`/api/admin/payments/${id}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ decision, admin_note }),
+    })
+  }
 
   // Media
   static getMedia(): Promise<{ items: MediaItem[] }> {
@@ -181,6 +188,18 @@ export class AdminApi {
   }
   static updateSubmission(id: string, body: { status?: string; admin_note?: string }): Promise<SubmissionItem> {
     return this.request(`/api/admin/submissions/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+  }
+  static getFaqs(): Promise<{ items: FaqItem[] }> {
+    return this.request('/api/admin/faqs')
+  }
+  static createFaq(body: Partial<FaqItem>): Promise<FaqItem> {
+    return this.request('/api/admin/faqs', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateFaq(id: string, body: Partial<FaqItem>): Promise<FaqItem> {
+    return this.request(`/api/admin/faqs/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteFaq(id: string): Promise<void> {
+    return this.request(`/api/admin/faqs/${id}`, { method: 'DELETE' })
   }
   static getRoles(): Promise<{ roles: RoleDefinition[]; permissions: PermissionMeta[] }> {
     return this.request('/api/admin/roles')

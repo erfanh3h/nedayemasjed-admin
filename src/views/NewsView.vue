@@ -20,6 +20,7 @@ const form = reactive({
   tags_text: '',
   is_pinned: false,
   is_published: true,
+  show_in_header: false,
 })
 
 function reset() {
@@ -33,6 +34,7 @@ function reset() {
   form.tags_text = ''
   form.is_pinned = false
   form.is_published = true
+  form.show_in_header = false
 }
 
 function startEdit(p: PostItem) {
@@ -46,6 +48,7 @@ function startEdit(p: PostItem) {
   form.tags_text = (p.tags || []).join('، ')
   form.is_pinned = p.is_pinned
   form.is_published = p.is_published
+  form.show_in_header = Boolean(p.show_in_header)
   showForm.value = true
 }
 
@@ -64,6 +67,7 @@ async function savePost() {
     tags: form.tags_text.split(/[،,]/).map((s) => s.trim()).filter(Boolean),
     is_pinned: form.is_pinned,
     is_published: form.is_published,
+    show_in_header: form.show_in_header,
   }
   if (editingId.value) {
     await AdminApi.updatePost(editingId.value, payload)
@@ -112,9 +116,10 @@ onMounted(loadPosts)
         <div class="field"><label>لینک پیام ایتا</label><input v-model="form.eitaa_message_url" class="input" dir="ltr" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>متن کامل *</label><textarea v-model="form.content" class="textarea" rows="5" required /></div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 16px">
+        <div style="grid-column: 1 / -1; display: flex; gap: 16px; flex-wrap: wrap">
           <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.is_published" type="checkbox" /> منتشرشده</label>
           <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.is_pinned" type="checkbox" /> سنجاق در صفحه اصلی</label>
+          <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر اصلی سایت</label>
         </div>
         <div><button type="submit" class="btn btn-primary">ذخیره مطلب</button></div>
       </form>
