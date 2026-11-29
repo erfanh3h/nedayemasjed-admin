@@ -4,7 +4,6 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   Calendar,
   ChevronLeft,
-  Compass,
   ExternalLink,
   Image,
   LayoutDashboard,
@@ -14,6 +13,7 @@ import {
   Moon,
   Newspaper,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -52,7 +52,8 @@ const navGroupsRaw: NavGroup[] = [
     title: 'محتوا و رویدادها',
     items: [
       { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar, perms: ['events.manage', 'registrations.manage'] },
-      { to: '/programs', label: 'فعالیت‌ها و رویدادهای بسیج و نوجوانان', icon: Compass, perms: ['youth.manage', 'basij.manage', 'events.manage', 'registrations.manage'] },
+      { to: '/youth', label: 'کانون نوجوانان', icon: Sparkles, perms: ['youth.manage', 'events.manage', 'registrations.manage'] },
+      { to: '/basij', label: 'پایگاه بسیج', icon: Shield, perms: ['basij.manage', 'events.manage', 'registrations.manage'] },
       { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
       { to: '/media', label: 'کتابخانه رسانه', icon: Image, perms: ['media.manage'] },
     ],

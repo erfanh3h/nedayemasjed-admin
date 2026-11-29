@@ -129,7 +129,10 @@ async function savePost() {
     const uploadedAttachments: PostAttachment[] = []
     for (const item of draftAttachments.value) {
       if (item.file) {
-        const res = await AdminApi.uploadFile(item.file, 'news', item.attachment.title || item.file.name, false)
+        const addToArchive = Boolean(item.addToArchive)
+        const targetCat = addToArchive ? (item.archiveCategory || 'gallery') : 'news'
+        const targetTitle = (item.attachment.title || '').trim() || item.file.name.replace(/\.[^/.]+$/, '')
+        const res = await AdminApi.uploadFile(item.file, targetCat, targetTitle, addToArchive)
         const mappedType: PostAttachment['file_type'] =
           res.media_type === 'image' || res.media_type === 'audio' || res.media_type === 'video' || res.media_type === 'document'
             ? res.media_type

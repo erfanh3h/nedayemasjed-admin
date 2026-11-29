@@ -160,9 +160,12 @@ onMounted(loadAll)
         <h1 class="page-title">مسئولین مسجد و محتوای معنوی</h1>
         <p class="page-subtitle">مدیریت ارکان مسجد، کلام نور و کتابخانه ادعیه</p>
       </div>
-      <div class="page-actions">
-        <RouterLink to="/programs" class="btn btn-outline btn-sm">
-          <Compass :size="15" /> مدیریت فعالیت‌ها و رویدادهای بسیج و نوجوانان
+      <div class="page-actions" style="display: flex; gap: 8px; flex-wrap: wrap">
+        <RouterLink to="/youth" class="btn btn-outline btn-sm">
+          <Compass :size="15" /> کانون نوجوانان
+        </RouterLink>
+        <RouterLink to="/basij" class="btn btn-outline btn-sm">
+          <Compass :size="15" /> پایگاه بسیج
         </RouterLink>
       </div>
     </div>

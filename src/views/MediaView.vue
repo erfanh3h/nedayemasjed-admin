@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Copy, FileText, Film, Image as ImageIcon, Music, Search, Trash2, Upload } from 'lucide-vue-next'
+import { Archive, Copy, FileText, Film, Image as ImageIcon, Music, Search, Trash2, Upload } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -16,6 +16,7 @@ const uploading = ref(false)
 const searchQuery = ref('')
 const typeFilter = ref('')
 const categoryFilter = ref('')
+const archiveFilter = ref('')
 
 const mediaCategoryLabels: Record<string, string> = {
   gallery: 'گالری تصاویر',
@@ -39,6 +40,8 @@ const filteredMedia = computed(() => {
   return mediaList.value.filter((m) => {
     if (typeFilter.value && m.media_type !== typeFilter.value) return false
     if (categoryFilter.value && m.category !== categoryFilter.value) return false
+    if (archiveFilter.value === 'public' && !m.is_public_gallery) return false
+    if (archiveFilter.value === 'internal' && m.is_public_gallery) return false
     if (!q) return true
     return (m.title || '').toLowerCase().includes(q) || m.url.toLowerCase().includes(q)
   })
@@ -99,6 +102,15 @@ async function handleUpload() {
 function copyUrl(url: string) {
   navigator.clipboard.writeText(url)
   adminStore.toast('مسیر فایل در کلیپ‌بورد کپی شد.', 'info')
+}
+
+async function toggleArchiveVisibility(m: MediaItem) {
+  await AdminApi.updateMedia(m.id, { is_public_gallery: !m.is_public_gallery })
+  adminStore.toast(
+    !m.is_public_gallery ? 'فایل به آرشیو رسانه عمومی اضافه شد.' : 'فایل از آرشیو عمومی برداشته شد.',
+    'success',
+  )
+  await loadMedia()
 }
 
 async function removeMedia(id: string) {
@@ -162,6 +174,11 @@ onMounted(loadMedia)
             <option value="">همه دسته‌ها</option>
             <option v-for="(label, key) in mediaCategoryLabels" :key="key" :value="key">{{ label }}</option>
           </select>
+          <select v-model="archiveFilter" class="select" style="width: auto; min-width: 150px">
+            <option value="">همه فایل‌ها</option>
+            <option value="public">موجود در آرشیو عمومی</option>
+            <option value="internal">فقط پیوست فرم‌ها</option>
+          </select>
           <select v-model="typeFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه فرمت‌ها</option>
             <option value="image">تصاویر</option>
@@ -197,11 +214,23 @@ onMounted(loadMedia)
             <div style="display: flex; gap: 6px; flex-wrap: wrap">
               <span class="badge badge-neutral">{{ typeLabel(m.media_type) }}</span>
               <span class="badge badge-accent">{{ catLabel(m.category) }}</span>
+              <span class="badge" :class="m.is_public_gallery ? 'badge-green' : 'badge-neutral'">
+                {{ m.is_public_gallery ? 'آرشیو عمومی' : 'فقط فرم' }}
+              </span>
             </div>
             <div class="muted text-sm media-url" dir="ltr">{{ m.url }}</div>
             <div class="media-actions">
               <button type="button" class="btn btn-outline btn-sm" style="flex: 1" @click="copyUrl(m.url)">
                 <Copy :size="13" /> کپی لینک
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-icon"
+                :class="m.is_public_gallery ? 'btn-accent' : 'btn-outline'"
+                :title="m.is_public_gallery ? 'برداشتن از آرشیو عمومی' : 'افزودن به آرشیو عمومی'"
+                @click="toggleArchiveVisibility(m)"
+              >
+                <Archive :size="14" />
               </button>
               <button
                 type="button"

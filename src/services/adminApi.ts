@@ -219,12 +219,19 @@ export class AdminApi {
     return this.request('/api/admin/media/upload', { method: 'POST', body: formData })
   }
 
-  static uploadCoverImage(file: File, category = 'covers', title = ''): Promise<MediaItem> {
+  static uploadCoverImage(file: File, category = 'covers', title = '', isPublicGallery = false): Promise<MediaItem> {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('category', category)
     if (title) fd.append('title', title)
+    fd.append('is_public_gallery', String(isPublicGallery))
     return this.request('/api/admin/upload-cover', { method: 'POST', body: fd })
+  }
+  static updateMedia(
+    id: string,
+    body: { title?: string; category?: string; description?: string; is_public_gallery?: boolean },
+  ): Promise<MediaItem> {
+    return this.request(`/api/admin/media/${id}`, { method: 'PUT', body: JSON.stringify(body) })
   }
 
   static uploadFile(file: File, category = 'attachments', title = '', isPublicGallery = false): Promise<MediaItem> {

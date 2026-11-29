@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   File as FileIcon,
@@ -13,12 +14,14 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import type { PostAttachment } from '../types'
-import { formatFileSize } from '../utils/uploadHelper'
+import { formatFileSize, MEDIA_ARCHIVE_CATEGORIES, suggestMediaCategory } from '../utils/uploadHelper'
 
 export interface DraftAttachmentItem {
   key: string
   file: File | null
   previewUrl: string
+  addToArchive?: boolean
+  archiveCategory?: string
   attachment: PostAttachment
 }
 
@@ -70,6 +73,8 @@ function addFiles(fileList: FileList | null) {
       key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       file,
       previewUrl,
+      addToArchive: false,
+      archiveCategory: suggestMediaCategory('', ftype),
       attachment: {
         id: '',
         url: '',
@@ -206,6 +211,30 @@ function fileTypeLabel(t: PostAttachment['file_type']): string {
               class="input"
               placeholder="توضیح / کپشن زیر فایل (اختیاری)..."
             />
+          </div>
+
+          <div v-if="item.file" class="att-archive-box">
+            <label class="att-archive-check">
+              <input v-model="item.addToArchive" type="checkbox" />
+              <Archive :size="13" />
+              <span>افزودن این فایل به آرشیو رسانه عمومی سایت</span>
+            </label>
+            <div v-if="item.addToArchive" class="att-archive-fields">
+              <div class="att-archive-field">
+                <label>نام فایل در آرشیو *</label>
+                <input
+                  v-model="item.attachment.title"
+                  class="input"
+                  placeholder="نام نمایشی در آرشیو رسانه..."
+                />
+              </div>
+              <div class="att-archive-field">
+                <label>دسته‌بندی در آرشیو *</label>
+                <select v-model="item.archiveCategory" class="select">
+                  <option v-for="cat in MEDIA_ARCHIVE_CATEGORIES" :key="cat.key" :value="cat.key">{{ cat.label }}</option>
+                </select>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -391,6 +420,41 @@ function fileTypeLabel(t: PostAttachment['file_type']): string {
   gap: 4px;
 }
 
+.att-archive-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle, var(--border));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.att-archive-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.att-archive-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 8px;
+}
+
+.att-archive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 760px) {
   .att-card {
     grid-template-columns: 1fr;
@@ -399,7 +463,8 @@ function fileTypeLabel(t: PostAttachment['file_type']): string {
     width: 100%;
     height: 130px;
   }
-  .att-inputs {
+  .att-inputs,
+  .att-archive-fields {
     grid-template-columns: 1fr;
   }
   .att-actions {

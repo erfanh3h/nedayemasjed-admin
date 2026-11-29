@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Image as ImageIcon, Link2, Trash2, Upload } from 'lucide-vue-next'
+import { Archive, Image as ImageIcon, Link2, Trash2, Upload } from 'lucide-vue-next'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
+import { MEDIA_ARCHIVE_CATEGORIES, setFileArchiveMeta, suggestMediaCategory } from '../utils/uploadHelper'
 
 const props = withDefaults(
   defineProps<{
@@ -38,7 +39,20 @@ const dragging = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const localObjectUrl = ref('')
 
+const addToArchive = ref(false)
+const archiveCategory = ref(suggestMediaCategory(props.category, 'image'))
+const archiveTitle = ref('')
+
 const isDeferred = computed(() => props.deferUpload || props.pendingFile !== undefined)
+
+function syncArchiveMeta() {
+  if (!props.pendingFile) return
+  setFileArchiveMeta(props.pendingFile, {
+    addToArchive: addToArchive.value,
+    category: archiveCategory.value,
+    title: archiveTitle.value,
+  })
+}
 
 watch(
   () => props.pendingFile,
@@ -49,9 +63,28 @@ watch(
     }
     if (file) {
       localObjectUrl.value = URL.createObjectURL(file)
+      if (!archiveTitle.value.trim()) {
+        archiveTitle.value = (props.title || file.name.replace(/\.[^/.]+$/, '')).trim()
+      }
+      archiveCategory.value = suggestMediaCategory(props.category, 'image')
+      syncArchiveMeta()
+    } else {
+      addToArchive.value = false
+      archiveTitle.value = ''
     }
   },
   { immediate: true },
+)
+
+watch([addToArchive, archiveCategory, archiveTitle], syncArchiveMeta)
+
+watch(
+  () => props.title,
+  (nextTitle) => {
+    if (props.pendingFile && !archiveTitle.value.trim() && nextTitle?.trim()) {
+      archiveTitle.value = nextTitle.trim()
+    }
+  },
 )
 
 onBeforeUnmount(() => {
@@ -93,9 +126,16 @@ async function processFile(file: File | undefined) {
 
   uploading.value = true
   try {
-    const res = await AdminApi.uploadCoverImage(file, props.category, props.title || file.name)
+    const targetCat = addToArchive.value ? archiveCategory.value : props.category
+    const targetTitle = addToArchive.value
+      ? (archiveTitle.value.trim() || props.title || file.name.replace(/\.[^/.]+$/, ''))
+      : (props.title || file.name)
+    const res = await AdminApi.uploadCoverImage(file, targetCat, targetTitle, addToArchive.value)
     emit('update:modelValue', res.url)
-    adminStore.toast('تصویر با موفقیت آپلود و بهینه‌سازی شد.', 'success')
+    adminStore.toast(
+      addToArchive.value ? 'تصویر آپلود و در آرشیو رسانه ذخیره شد.' : 'تصویر با موفقیت آپلود و بهینه‌سازی شد.',
+      'success',
+    )
   } catch (err) {
     adminStore.toast(err instanceof Error ? err.message : 'خطا در آپلود تصویر', 'error')
   } finally {
@@ -180,6 +220,31 @@ function clearCover() {
       <span class="drop-title">{{ uploading ? 'در حال آپلود تصویر...' : 'انتخاب فایل تصویر از سیستم (یا کشیدن و رها کردن)' }}</span>
       <span class="drop-hint">{{ hint }}</span>
     </button>
+
+    <div v-if="pendingFile || !isDeferred" class="archive-box">
+      <label class="archive-check">
+        <input v-model="addToArchive" type="checkbox" />
+        <Archive :size="14" />
+        <span>افزودن این فایل به آرشیو رسانه عمومی سایت</span>
+      </label>
+
+      <div v-if="addToArchive" class="archive-fields">
+        <div class="archive-field">
+          <label>نام در آرشیو رسانه *</label>
+          <input
+            v-model="archiveTitle"
+            class="input"
+            placeholder="نام نمایشی فایل در آرشیو..."
+          />
+        </div>
+        <div class="archive-field">
+          <label>دسته‌بندی آرشیو رسانه *</label>
+          <select v-model="archiveCategory" class="select">
+            <option v-for="cat in MEDIA_ARCHIVE_CATEGORIES" :key="cat.key" :value="cat.key">{{ cat.label }}</option>
+          </select>
+        </div>
+      </div>
+    </div>
 
     <input
       v-if="showUrlInput"
@@ -309,6 +374,47 @@ function clearCover() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.archive-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, var(--border));
+  background: var(--bg-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.archive-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.archive-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 10px;
+}
+
+.archive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .archive-fields {
+    grid-template-columns: 1fr;
+  }
 }
 
 .preview-actions {

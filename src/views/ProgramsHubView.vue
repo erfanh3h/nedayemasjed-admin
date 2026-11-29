@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Calendar, ClipboardList, Download, Edit3, Plus, Shield, Sparkles, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
@@ -9,18 +9,51 @@ import { adminStore } from '../stores/adminStore'
 import type { BasijProgramItem, EventItem, ProgramEnrollmentItem, YouthProgramItem } from '../types'
 import { resolveCoverUpload } from '../utils/uploadHelper'
 
+const props = withDefaults(
+  defineProps<{
+    section?: 'youth' | 'basij' | 'all'
+  }>(),
+  {
+    section: 'all',
+  },
+)
+
 const youthPrograms = ref<YouthProgramItem[]>([])
 const basijPrograms = ref<BasijProgramItem[]>([])
 const allEvents = ref<EventItem[]>([])
 const enrollments = ref<ProgramEnrollmentItem[]>([])
 
-const canYouth = computed(() => adminStore.hasPermission('youth.manage'))
-const canBasij = computed(() => adminStore.hasPermission('basij.manage'))
+const isYouthSection = computed(() => props.section === 'youth' || props.section === 'all')
+const isBasijSection = computed(() => props.section === 'basij' || props.section === 'all')
+
+const canYouth = computed(() => isYouthSection.value && adminStore.hasPermission('youth.manage'))
+const canBasij = computed(() => isBasijSection.value && adminStore.hasPermission('basij.manage'))
 const canEvents = computed(() => adminStore.hasPermission('events.manage'))
 const canEnrollments = computed(() => adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage']))
 
 type TabKey = 'youth' | 'youth_events' | 'basij' | 'basij_events' | 'enrollments'
-const activeTab = ref<TabKey>(canYouth.value ? 'youth' : canBasij.value ? 'basij' : 'enrollments')
+
+function defaultTabForSection(): TabKey {
+  if (props.section === 'basij') {
+    return canBasij.value ? 'basij' : canEvents.value ? 'basij_events' : 'enrollments'
+  }
+  if (props.section === 'youth') {
+    return canYouth.value ? 'youth' : canEvents.value ? 'youth_events' : 'enrollments'
+  }
+  return canYouth.value ? 'youth' : canBasij.value ? 'basij' : 'enrollments'
+}
+
+const activeTab = ref<TabKey>(defaultTabForSection())
+
+watch(
+  () => props.section,
+  () => {
+    activeTab.value = defaultTabForSection()
+    showYouthForm.value = false
+    showBasijForm.value = false
+    showHubEventForm.value = false
+  },
+)
 
 const showYouthForm = ref(false)
 const editingYouthId = ref<string | null>(null)
@@ -82,6 +115,11 @@ const hubEventForm = reactive({
 
 const youthEvents = computed(() => allEvents.value.filter((e) => e.category === 'youth'))
 const basijEvents = computed(() => allEvents.value.filter((e) => e.category === 'basij'))
+const visibleEnrollments = computed(() => {
+  if (props.section === 'youth') return enrollments.value.filter((e) => e.kind === 'youth')
+  if (props.section === 'basij') return enrollments.value.filter((e) => e.kind === 'basij')
+  return enrollments.value
+})
 
 function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
@@ -272,8 +310,24 @@ onMounted(loadAll)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 class="page-title">فعالیت‌ها و رویدادهای بسیج و نوجوانان</h1>
-        <p class="page-subtitle">مدیریت برنامه‌ها، رویدادهای اختصاصی نوجوانان و پایگاه بسیج و فهرست اعلام آمادگی‌ها</p>
+        <h1 class="page-title">
+          {{
+            section === 'youth'
+              ? 'کانون نوجوانان (فعالیت‌ها و رویدادها)'
+              : section === 'basij'
+                ? 'پایگاه مقاومت بسیج (فعالیت‌ها و رویدادها)'
+                : 'فعالیت‌ها و رویدادهای بسیج و نوجوانان'
+          }}
+        </h1>
+        <p class="page-subtitle">
+          {{
+            section === 'youth'
+              ? 'مدیریت فعالیت‌ها، رویدادهای اختصاصی نوجوانان و اعلام آمادگی‌های صفحه نوجوانان (/youth)'
+              : section === 'basij'
+                ? 'مدیریت فعالیت‌ها، رویدادهای پایگاه مقاومت بسیج و اعلام آمادگی‌های صفحه بسیج (/basij)'
+                : 'مدیریت برنامه‌ها، رویدادهای اختصاصی نوجوانان و پایگاه بسیج و فهرست اعلام آمادگی‌ها'
+          }}
+        </p>
       </div>
     </div>
 
@@ -281,17 +335,17 @@ onMounted(loadAll)
       <button v-if="canYouth" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'youth' }" @click="activeTab = 'youth'; showHubEventForm = false">
         <Sparkles :size="15" /><span>فعالیت‌های نوجوانان</span><span class="seg-count">({{ fmt(youthPrograms.length) }})</span>
       </button>
-      <button v-if="canYouth || canEvents" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'youth_events' }" @click="activeTab = 'youth_events'">
+      <button v-if="isYouthSection && (canYouth || canEvents)" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'youth_events' }" @click="activeTab = 'youth_events'">
         <Calendar :size="15" /><span>رویدادهای نوجوانان</span><span class="seg-count">({{ fmt(youthEvents.length) }})</span>
       </button>
       <button v-if="canBasij" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'basij' }" @click="activeTab = 'basij'; showHubEventForm = false">
         <Shield :size="15" /><span>فعالیت‌های بسیج</span><span class="seg-count">({{ fmt(basijPrograms.length) }})</span>
       </button>
-      <button v-if="canBasij || canEvents" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'basij_events' }" @click="activeTab = 'basij_events'">
+      <button v-if="isBasijSection && (canBasij || canEvents)" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'basij_events' }" @click="activeTab = 'basij_events'">
         <Calendar :size="15" /><span>رویدادهای بسیج</span><span class="seg-count">({{ fmt(basijEvents.length) }})</span>
       </button>
       <button v-if="canEnrollments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'enrollments' }" @click="activeTab = 'enrollments'">
-        <ClipboardList :size="15" /><span>اعلام آمادگی‌ها</span><span class="seg-count">({{ fmt(enrollments.length) }})</span>
+        <ClipboardList :size="15" /><span>اعلام آمادگی‌ها</span><span class="seg-count">({{ fmt(visibleEnrollments.length) }})</span>
       </button>
     </div>
 
@@ -526,7 +580,7 @@ onMounted(loadAll)
         <table>
           <thead><tr><th>کد پیگیری</th><th>بخش</th><th>برنامه</th><th>نام</th><th>موبایل</th><th>نوع کاربر</th></tr></thead>
           <tbody>
-            <tr v-for="e in enrollments" :key="e.id">
+            <tr v-for="e in visibleEnrollments" :key="e.id">
               <td dir="ltr" class="tabular"><code>{{ e.tracking_code }}</code></td>
               <td><span class="badge badge-neutral">{{ e.kind === 'youth' ? 'نوجوانان' : 'بسیج' }}</span></td>
               <td><strong>{{ e.program_title }}</strong></td>
@@ -534,7 +588,7 @@ onMounted(loadAll)
               <td dir="ltr" class="tabular">{{ e.mobile }}</td>
               <td><span class="badge badge-blue">{{ e.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
             </tr>
-            <tr v-if="!enrollments.length"><td colspan="6" class="muted" style="text-align: center; padding: 24px">هنوز اعلام آمادگی ثبت نشده است.</td></tr>
+            <tr v-if="!visibleEnrollments.length"><td colspan="6" class="muted" style="text-align: center; padding: 24px">هنوز اعلام آمادگی ثبت نشده است.</td></tr>
           </tbody>
         </table>
       </div>
