@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   Download,
+  Edit3,
   HeartHandshake,
   Plus,
   Search,
@@ -15,11 +16,13 @@ import {
   X,
 } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { CampaignCategoryItem, CampaignItem, PaymentItem, PublicTransparencyReport } from '../types'
 import { formatIsoMonthToJalali, formatIsoToJalaliFull } from '../utils/jalali'
+import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const activeTab = ref<'payments' | 'campaigns' | 'transparency'>('payments')
 const campaigns = ref<CampaignItem[]>([])
@@ -36,6 +39,9 @@ const paymentSearch = ref('')
 
 const showForm = ref(false)
 const showCashForm = ref(false)
+const savingCampaign = ref(false)
+const editingCampaignId = ref<string | null>(null)
+const campaignCoverFile = ref<File | null>(null)
 
 const cashForm = reactive({
   target_id: '',
@@ -52,6 +58,7 @@ const form = reactive({
   title: '',
   description: '',
   category: 'کمک مومنانه و خیریه',
+  cover_image_url: '',
   goal_amount_toman: 10000000,
   allow_guest: true,
   is_active: true,
@@ -146,14 +153,55 @@ async function loadAll() {
   }
 }
 
-async function createCampaign() {
-  await AdminApi.createCampaign({ ...form })
-  adminStore.toast('پویش جدید ایجاد شد.', 'success')
-  showForm.value = false
+function resetCampaignForm() {
+  editingCampaignId.value = null
+  campaignCoverFile.value = null
   form.title = ''
   form.description = ''
+  form.cover_image_url = ''
+  form.goal_amount_toman = 10000000
+  form.allow_guest = true
+  form.is_active = true
+  form.is_featured = true
   form.show_in_header = false
-  await loadAll()
+}
+
+function editCampaign(c: CampaignItem) {
+  editingCampaignId.value = c.id
+  campaignCoverFile.value = null
+  form.title = c.title
+  form.description = c.description
+  form.category = c.category
+  form.cover_image_url = c.cover_image_url || ''
+  form.goal_amount_toman = c.goal_amount_toman
+  form.allow_guest = c.allow_guest
+  form.is_active = c.is_active
+  form.is_featured = c.is_featured
+  form.show_in_header = Boolean(c.show_in_header)
+  showCashForm.value = false
+  showForm.value = true
+}
+
+async function saveCampaign() {
+  savingCampaign.value = true
+  try {
+    const coverUrl = await resolveCoverUpload(form.cover_image_url, campaignCoverFile.value, 'campaigns', form.title)
+    const payload = { ...form, cover_image_url: coverUrl }
+    if (editingCampaignId.value) {
+      await AdminApi.updateCampaign(editingCampaignId.value, payload)
+      adminStore.toast('پویش ویرایش شد.', 'success')
+    } else {
+      await AdminApi.createCampaign(payload)
+      adminStore.toast('پویش جدید ایجاد شد.', 'success')
+    }
+    showForm.value = false
+    resetCampaignForm()
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره پویش', 'error')
+  } finally {
+    savingCampaign.value = false
+  }
 }
 
 async function deleteCampaign(id: string) {
@@ -201,7 +249,11 @@ async function submitCashPayment() {
 }
 
 function downloadExcel() {
-  AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.xlsx', 'nedayemasjed-payments.xlsx')
+  const qs = new URLSearchParams()
+  if (fromDate.value) qs.set('from_date', fromDate.value)
+  if (toDate.value) qs.set('to_date', toDate.value)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  AdminApi.downloadAuthenticatedFile(`/api/admin/reports/payments.xlsx${suffix}`, 'nedayemasjed-payments.xlsx')
 }
 
 onMounted(loadAll)
@@ -230,7 +282,7 @@ onMounted(loadAll)
           v-if="adminStore.hasPermission('campaigns.manage')"
           type="button"
           class="btn btn-accent btn-sm"
-          @click="showForm = !showForm; showCashForm = false"
+          @click="resetCampaignForm(); showForm = !showForm; showCashForm = false"
         >
           <Plus :size="15" /> {{ showForm ? 'بستن فرم پویش' : 'پویش جدید' }}
         </button>
@@ -306,13 +358,13 @@ onMounted(loadAll)
       </form>
     </div>
 
-    <!-- New Campaign Form -->
+    <!-- New / Edit Campaign Form -->
     <div v-if="showForm" class="card form-panel">
       <div class="card-header">
-        <h2 class="card-title"><HeartHandshake :size="17" /> ایجاد پویش نذورات جدید</h2>
-        <button type="button" class="btn btn-ghost btn-sm" @click="showForm = false">بستن</button>
+        <h2 class="card-title"><HeartHandshake :size="17" /> {{ editingCampaignId ? 'ویرایش پویش نذورات' : 'ایجاد پویش نذورات جدید' }}</h2>
+        <button type="button" class="btn btn-ghost btn-sm" @click="showForm = false; resetCampaignForm()">بستن</button>
       </div>
-      <form class="form-grid" @submit.prevent="createCampaign">
+      <form class="form-grid" @submit.prevent="saveCampaign">
         <div class="field"><label>عنوان پویش *</label><input v-model="form.title" class="input" required /></div>
         <div class="field">
           <label>دسته‌بندی فارسی</label>
@@ -326,6 +378,16 @@ onMounted(loadAll)
           <input v-model.number="form.goal_amount_toman" type="number" min="0" class="input" />
         </div>
         <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="form.cover_image_url"
+            v-model:pending-file="campaignCoverFile"
+            defer-upload
+            category="campaigns"
+            :title="form.title"
+            label="تصویر شاخص پویش / خیریه (انتخاب فایل مستقیم داخل فرم)"
+          />
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
           <label>توضیحات پویش</label>
           <textarea v-model="form.description" class="textarea" rows="2" />
         </div>
@@ -335,7 +397,9 @@ onMounted(loadAll)
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر سایت</label>
           </div>
-          <button type="submit" class="btn btn-primary">ذخیره پویش</button>
+          <button type="submit" class="btn btn-primary" :disabled="savingCampaign">
+            {{ savingCampaign ? 'در حال ارسال و ذخیره...' : editingCampaignId ? 'ذخیره تغییرات پویش' : 'ذخیره پویش' }}
+          </button>
         </div>
       </form>
     </div>
@@ -374,18 +438,13 @@ onMounted(loadAll)
         </div>
         <div class="toolbar-group">
           <PersianDatePicker
-            v-model="fromDate"
+            v-model:from-value="fromDate"
+            v-model:to-value="toDate"
+            range
             mode="iso"
             compact
-            placeholder="از تاریخ شمسی"
-            @change="loadAll"
-          />
-          <PersianDatePicker
-            v-model="toDate"
-            mode="iso"
-            compact
-            placeholder="تا تاریخ شمسی"
-            @change="loadAll"
+            placeholder="بازه تاریخ شمسی..."
+            @range-change="loadAll"
           />
           <select v-model="statusFilter" class="select" style="width: auto; min-width: 165px" @change="loadAll">
             <option value="">همه وضعیت‌ها</option>
@@ -506,15 +565,19 @@ onMounted(loadAll)
                 </span>
               </td>
               <td>
-                <button
-                  v-if="adminStore.hasPermission('campaigns.manage')"
-                  type="button"
-                  class="btn btn-danger btn-sm btn-icon"
-                  :aria-label="`حذف ${c.title}`"
-                  @click="deleteCampaign(c.id)"
-                >
-                  <Trash2 :size="14" />
-                </button>
+                <div v-if="adminStore.hasPermission('campaigns.manage')" style="display: flex; gap: 6px">
+                  <button type="button" class="btn btn-outline btn-sm" @click="editCampaign(c)">
+                    <Edit3 :size="14" /> ویرایش
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-sm btn-icon"
+                    :aria-label="`حذف ${c.title}`"
+                    @click="deleteCampaign(c.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>

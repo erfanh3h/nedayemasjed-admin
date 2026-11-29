@@ -152,7 +152,7 @@ export interface SiteSettings {
 export interface CustomFieldSchema {
   name: string
   label: string
-  field_type: 'text' | 'number' | 'date' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
+  field_type: 'text' | 'number' | 'date' | 'date_range' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
   required: boolean
   options: string[]
   placeholder: string
@@ -196,6 +196,17 @@ export interface EventRegistrationItem {
   created_at: string
 }
 
+export interface PostAttachment {
+  id: string
+  url: string
+  title: string
+  original_filename: string
+  file_type: 'image' | 'audio' | 'video' | 'document' | 'file'
+  mime_type: string
+  size_bytes: number
+  caption?: string
+}
+
 export interface PostItem {
   id: string
   title: string
@@ -204,6 +215,7 @@ export interface PostItem {
   content: string
   category: 'news' | 'announcement' | 'speech' | 'cultural' | 'eitaa'
   cover_image_url: string
+  attachments?: PostAttachment[]
   tags: string[]
   eitaa_message_url: string
   is_pinned: boolean
@@ -350,10 +362,14 @@ export interface MediaItem {
   title: string
   original_filename: string
   url: string
-  media_type: 'image' | 'audio' | 'video' | 'document'
-  category: 'general' | 'speech' | 'gallery' | 'banner' | 'document'
+  media_type: 'image' | 'audio' | 'video' | 'document' | 'file'
+  category: 'general' | 'speech' | 'gallery' | 'banner' | 'document' | string
   description: string
+  mime_type?: string
   size_bytes: number
+  original_size_bytes?: number
+  compressed?: boolean
+  compression_note?: string
   is_public_gallery: boolean
   created_at: string
 }

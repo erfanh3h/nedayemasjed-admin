@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { Download, History, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { AdminRole, AdminUser, AuditLogItem, PermissionMeta, RoleDefinition } from '../types'
@@ -10,6 +11,8 @@ const admins = ref<AdminUser[]>([])
 const roles = ref<RoleDefinition[]>([])
 const allPermissions = ref<PermissionMeta[]>([])
 const logs = ref<AuditLogItem[]>([])
+const logFromDate = ref('')
+const logToDate = ref('')
 const activeTab = ref<'admins' | 'roles' | 'logs' | 'security'>(
   adminStore.hasPermission('admins.manage') ? 'admins' : 'security',
 )
@@ -57,7 +60,12 @@ async function loadSystem() {
     admins.value = (await AdminApi.getAdmins()).items
   }
   if (adminStore.hasPermission('system.backup')) {
-    logs.value = (await AdminApi.getAuditLogs()).items
+    logs.value = (
+      await AdminApi.getAuditLogs({
+        from_date: logFromDate.value || undefined,
+        to_date: logToDate.value || undefined,
+      })
+    ).items
   }
 }
 
@@ -282,7 +290,18 @@ onMounted(loadSystem)
 
     <!-- Tab 3: Audit Logs -->
     <div v-else-if="activeTab === 'logs' && adminStore.hasPermission('system.backup')" class="card">
-      <div class="card-header"><h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران (Audit Logs)</h2></div>
+      <div class="card-header">
+        <h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران (Audit Logs)</h2>
+        <PersianDatePicker
+          v-model:from-value="logFromDate"
+          v-model:to-value="logToDate"
+          range
+          mode="iso"
+          compact
+          placeholder="بازه تاریخ وقایع..."
+          @range-change="loadSystem"
+        />
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>مدیر</th><th>عملیات</th><th>موجودیت</th><th>زمان</th></tr></thead>

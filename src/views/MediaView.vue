@@ -46,22 +46,29 @@ async function loadMedia() {
 }
 
 async function handleUpload() {
-  const file = fileInput.value?.files?.[0]
-  if (!file) {
-    adminStore.toast('لطفاً یک فایل انتخاب کنید.', 'error')
+  const files = fileInput.value?.files
+  if (!files || files.length === 0) {
+    adminStore.toast('لطفاً حداقل یک فایل انتخاب کنید.', 'error')
     return
   }
   uploading.value = true
   try {
-    const fd = new FormData()
-    fd.append('file', file)
-    fd.append('title', title.value)
-    fd.append('category', category.value)
-    fd.append('is_public_gallery', String(isPublic.value))
-    await AdminApi.uploadMedia(fd)
+    let savedBytes = 0
+    for (const file of Array.from(files)) {
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('title', files.length === 1 ? title.value : '')
+      fd.append('category', category.value)
+      fd.append('is_public_gallery', String(isPublic.value))
+      const uploaded = await AdminApi.uploadMedia(fd)
+      if (uploaded.compressed && uploaded.original_size_bytes && uploaded.original_size_bytes > uploaded.size_bytes) {
+        savedBytes += uploaded.original_size_bytes - uploaded.size_bytes
+      }
+    }
     title.value = ''
     if (fileInput.value) fileInput.value.value = ''
-    adminStore.toast('فایل با موفقیت روی سرور آپلود شد.', 'success')
+    const savedMsg = savedBytes > 1024 ? ` (صرفه‌جویی ${Math.round(savedBytes / 1024)} KB با فشرده‌سازی)` : ''
+    adminStore.toast(`${files.length} فایل با موفقیت روی سرور آپلود شد${savedMsg}.`, 'success')
     await loadMedia()
   } catch (err) {
     adminStore.toast(err instanceof Error ? err.message : 'خطا در آپلود', 'error')
@@ -100,8 +107,8 @@ onMounted(loadMedia)
       </div>
       <form class="upload-grid" @submit.prevent="handleUpload">
         <div class="field">
-          <label>انتخاب فایل *</label>
-          <input ref="fileInput" type="file" class="input" required />
+          <label>انتخاب فایل(ها) *</label>
+          <input ref="fileInput" type="file" multiple class="input" required />
         </div>
         <div class="field">
           <label>عنوان فایل</label>

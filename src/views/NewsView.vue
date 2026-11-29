@@ -1,19 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Edit3, Eye, Newspaper, Pin, Plus, Search, Trash2, X } from 'lucide-vue-next'
+import { Edit3, Eye, Newspaper, Paperclip, Pin, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import ChannelAttachmentsPicker, { type DraftAttachmentItem } from '../components/ChannelAttachmentsPicker.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { PostItem } from '../types'
+import type { PostAttachment, PostItem } from '../types'
+import { formatFileSize, resolveCoverUpload } from '../utils/uploadHelper'
 
 const posts = ref<PostItem[]>([])
 const loading = ref(true)
+const saving = ref(false)
 const showForm = ref(false)
 const editingId = ref<string | null>(null)
 const searchQuery = ref('')
 const categoryFilter = ref('')
 const statusFilter = ref('')
+const fromDate = ref('')
+const toDate = ref('')
+
+const coverFile = ref<File | null>(null)
+const draftAttachments = ref<DraftAttachmentItem[]>([])
+const tagsText = ref('')
 
 const form = reactive({
   title: '',
@@ -56,6 +66,9 @@ const filteredPosts = computed(() => {
 
 function reset() {
   editingId.value = null
+  coverFile.value = null
+  draftAttachments.value = []
+  tagsText.value = ''
   form.title = ''
   form.summary = ''
   form.content = ''
@@ -69,6 +82,7 @@ function reset() {
 
 function startEdit(p: PostItem) {
   editingId.value = p.id
+  coverFile.value = null
   form.title = p.title
   form.summary = p.summary
   form.content = p.content
@@ -78,40 +92,95 @@ function startEdit(p: PostItem) {
   form.is_pinned = p.is_pinned
   form.is_published = p.is_published
   form.show_in_header = Boolean(p.show_in_header)
+  tagsText.value = (p.tags || []).join('، ')
+  draftAttachments.value = (p.attachments || []).map((att, idx) => ({
+    key: att.id || `existing-${idx}-${att.url}`,
+    file: null,
+    previewUrl: '',
+    attachment: { ...att },
+  }))
   showForm.value = true
 }
 
 async function loadPosts() {
   loading.value = true
   try {
-    posts.value = (await AdminApi.getPosts()).items
+    posts.value = (
+      await AdminApi.getPosts({
+        from_date: fromDate.value || undefined,
+        to_date: toDate.value || undefined,
+      })
+    ).items
   } finally {
     loading.value = false
   }
 }
 
 async function savePost() {
-  const payload = {
-    title: form.title,
-    summary: form.summary,
-    content: form.content,
-    category: form.category,
-    cover_image_url: form.cover_image_url,
-    eitaa_message_url: form.eitaa_message_url,
-    is_pinned: form.is_pinned,
-    is_published: form.is_published,
-    show_in_header: form.show_in_header,
+  saving.value = true
+  try {
+    const coverUrl = await resolveCoverUpload(form.cover_image_url, coverFile.value, 'news', form.title)
+
+    const uploadedAttachments: PostAttachment[] = []
+    for (const item of draftAttachments.value) {
+      if (item.file) {
+        const res = await AdminApi.uploadFile(item.file, 'news', item.attachment.title || item.file.name, false)
+        const mappedType: PostAttachment['file_type'] =
+          res.media_type === 'image' || res.media_type === 'audio' || res.media_type === 'video' || res.media_type === 'document'
+            ? res.media_type
+            : 'file'
+        uploadedAttachments.push({
+          id: res.id,
+          url: res.url,
+          title: (item.attachment.title || res.title || item.file.name).trim(),
+          original_filename: res.original_filename || item.file.name,
+          file_type: mappedType,
+          mime_type: res.mime_type || item.attachment.mime_type || 'application/octet-stream',
+          size_bytes: res.size_bytes,
+          caption: (item.attachment.caption || '').trim(),
+        })
+      } else if (item.attachment.url) {
+        uploadedAttachments.push({
+          ...item.attachment,
+          title: (item.attachment.title || item.attachment.original_filename || 'فایل پیوست').trim(),
+          caption: (item.attachment.caption || '').trim(),
+        })
+      }
+    }
+
+    const tags = tagsText.value
+      .split(/[،,#]/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+
+    const payload = {
+      title: form.title,
+      summary: form.summary,
+      content: form.content,
+      category: form.category,
+      cover_image_url: coverUrl,
+      attachments: uploadedAttachments,
+      tags,
+      eitaa_message_url: form.eitaa_message_url,
+      is_pinned: form.is_pinned,
+      is_published: form.is_published,
+      show_in_header: form.show_in_header,
+    }
+    if (editingId.value) {
+      await AdminApi.updatePost(editingId.value, payload)
+      adminStore.toast('مطلب و پیوست‌ها با موفقیت ویرایش شد.', 'success')
+    } else {
+      await AdminApi.createPost(payload)
+      adminStore.toast('پست خبری جدید منتشر شد.', 'success')
+    }
+    showForm.value = false
+    reset()
+    await loadPosts()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره مطلب', 'error')
+  } finally {
+    saving.value = false
   }
-  if (editingId.value) {
-    await AdminApi.updatePost(editingId.value, payload)
-    adminStore.toast('مطلب ویرایش شد.', 'success')
-  } else {
-    await AdminApi.createPost(payload)
-    adminStore.toast('مطلب جدید منتشر شد.', 'success')
-  }
-  showForm.value = false
-  reset()
-  await loadPosts()
 }
 
 async function removePost(id: string) {
@@ -127,8 +196,8 @@ onMounted(loadPosts)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 class="page-title">اخبار، اطلاعیه‌ها و بازنشر ایتا</h1>
-        <p class="page-subtitle">مدیریت انتشار مطالب، پین صفحه اصلی و اعلان‌های هدر سایت</p>
+        <h1 class="page-title">اخبار، اطلاعیه‌ها و بازنشر کانال</h1>
+        <p class="page-subtitle">انتشار پست‌های چندرسانه‌ای مشابه کانال ایتا و تلگرام همراه با چند فایل از هر نوع</p>
       </div>
       <div class="page-actions">
         <button
@@ -139,14 +208,14 @@ onMounted(loadPosts)
         >
           <X v-if="showForm" :size="16" />
           <Plus v-else :size="16" />
-          <span>{{ showForm ? 'بستن فرم' : 'مطلب جدید' }}</span>
+          <span>{{ showForm ? 'بستن فرم' : 'پست / خبر جدید' }}</span>
         </button>
       </div>
     </div>
 
     <div v-if="showForm" class="card form-panel">
       <div class="card-header">
-        <h2 class="card-title">{{ editingId ? 'ویرایش مطلب' : 'انتشار مطلب جدید' }}</h2>
+        <h2 class="card-title">{{ editingId ? 'ویرایش پست خبری' : 'انتشار پست جدید کانال' }}</h2>
         <button type="button" class="btn btn-ghost btn-sm" @click="showForm = false; reset()">انصراف</button>
       </div>
 
@@ -168,14 +237,23 @@ onMounted(loadPosts)
         <div class="field" style="grid-column: 1 / -1">
           <CoverImageUploader
             v-model="form.cover_image_url"
+            v-model:pending-file="coverFile"
+            defer-upload
             category="news"
             :title="form.title"
-            label="تصویر شاخص خبر (آپلود مستقیم یا لینک)"
+            label="تصویر شاخص پست (انتخاب فایل مستقیم داخل فرم)"
           />
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <ChannelAttachmentsPicker v-model="draftAttachments" />
         </div>
         <div class="field">
           <label>لینک پیام ایتا (اختیاری)</label>
           <input v-model="form.eitaa_message_url" class="input" dir="ltr" placeholder="https://eitaa.com/..." />
+        </div>
+        <div class="field">
+          <label>برچسب‌ها (با کاما جدا کنید)</label>
+          <input v-model="tagsText" class="input" placeholder="مثلاً: ایتا، اطلاعیه، مراسم" />
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>خلاصه خبر</label>
@@ -183,16 +261,27 @@ onMounted(loadPosts)
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>متن کامل *</label>
-          <textarea v-model="form.content" class="textarea" rows="5" placeholder="متن کامل خبر یا اطلاعیه..." required />
+          <textarea v-model="form.content" class="textarea" rows="5" placeholder="متن کامل خبر یا پست کانال..." required />
         </div>
         <div class="check-row" style="grid-column: 1 / -1">
           <label class="check-item"><input v-model="form.is_published" type="checkbox" /> <span>منتشرشده</span></label>
           <label class="check-item"><input v-model="form.is_pinned" type="checkbox" /> <span>سنجاق در صفحه اصلی</span></label>
           <label class="check-item"><input v-model="form.show_in_header" type="checkbox" /> <span>نمایش در نوار برگزیده‌های هدر</span></label>
         </div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 10px">
-          <button type="submit" class="btn btn-primary">{{ editingId ? 'ذخیره تغییرات' : 'انتشار مطلب' }}</button>
-          <button type="button" class="btn btn-outline" @click="showForm = false; reset()">بستن</button>
+        <div style="grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{
+              saving
+                ? 'در حال ارسال فایل‌ها و ذخیره...'
+                : editingId
+                  ? 'ذخیره تغییرات و پیوست‌ها'
+                  : 'انتشار پست در کانال سایت'
+            }}
+          </button>
+          <button type="button" class="btn btn-outline" :disabled="saving" @click="showForm = false; reset()">بستن</button>
+          <span v-if="draftAttachments.length" class="muted text-sm tabular">
+            {{ fmt(draftAttachments.length) }} پیوست ({{ formatFileSize(draftAttachments.reduce((s, a) => s + (a.attachment.size_bytes || 0), 0)) }})
+          </span>
         </div>
       </form>
     </div>
@@ -204,6 +293,15 @@ onMounted(loadPosts)
           <input v-model="searchQuery" class="input" placeholder="جستجو در عنوان یا خلاصه مطالب..." />
         </div>
         <div class="toolbar-group">
+          <PersianDatePicker
+            v-model:from-value="fromDate"
+            v-model:to-value="toDate"
+            range
+            mode="iso"
+            compact
+            placeholder="بازه تاریخ انتشار..."
+            @range-change="loadPosts"
+          />
           <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه دسته‌ها</option>
             <option value="news">اخبار</option>
@@ -237,6 +335,7 @@ onMounted(loadPosts)
             <tr>
               <th>عنوان مطلب</th>
               <th>دسته‌بندی</th>
+              <th>پیوست‌ها</th>
               <th>بازدید</th>
               <th>وضعیت</th>
               <th>عملیات</th>
@@ -252,6 +351,12 @@ onMounted(loadPosts)
                 <div v-if="p.summary" class="muted text-sm summary-trim">{{ p.summary }}</div>
               </td>
               <td><span class="badge badge-neutral">{{ catLabel(p.category) }}</span></td>
+              <td class="tabular">
+                <span v-if="p.attachments?.length" class="badge badge-blue">
+                  <Paperclip :size="12" /> {{ fmt(p.attachments.length) }} فایل
+                </span>
+                <span v-else class="muted">—</span>
+              </td>
               <td class="tabular">
                 <span class="views-cell"><Eye :size="14" /> {{ fmt(p.views_count) }}</span>
               </td>

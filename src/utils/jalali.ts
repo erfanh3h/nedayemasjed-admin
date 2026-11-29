@@ -265,3 +265,26 @@ export function parseDateStringToJalali(
 
   return null
 }
+
+export function jalaliToKey(jy: number, jm: number, jd: number): number {
+  return jy * 10000 + jm * 100 + jd
+}
+
+export function shiftJalaliDays(j: JalaliDate, deltaDays: number): JalaliDate {
+  return d2j(j2d(j.jy, j.jm, j.jd) + deltaDays)
+}
+
+export function parseDateRangeString(
+  value: string,
+): { start: ReturnType<typeof parseDateStringToJalali>; end: ReturnType<typeof parseDateStringToJalali> } {
+  const raw = (value || '').trim()
+  if (!raw) return { start: null, end: null }
+  const parts = raw.split(/\s+(?:تا|الی)\s+|\.\.|\s+-\s+(?=\d|[۰-۹])/)
+  if (parts.length >= 2) {
+    return {
+      start: parseDateStringToJalali(parts[0]),
+      end: parseDateStringToJalali(parts[1]),
+    }
+  }
+  return { start: parseDateStringToJalali(raw), end: null }
+}

@@ -120,8 +120,14 @@ export class AdminApi {
   }
 
   // Posts
-  static getPosts(): Promise<{ items: PostItem[] }> {
-    return this.request('/api/admin/posts')
+  static getPosts(params: { q?: string; category?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PostItem[] }> {
+    const qs = new URLSearchParams()
+    if (params.q) qs.set('q', params.q)
+    if (params.category) qs.set('category', params.category)
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/posts${suffix}`)
   }
   static createPost(body: Partial<PostItem>): Promise<PostItem> {
     return this.request('/api/admin/posts', { method: 'POST', body: JSON.stringify(body) })
@@ -134,8 +140,12 @@ export class AdminApi {
   }
 
   // Events
-  static getEvents(): Promise<{ items: EventItem[] }> {
-    return this.request('/api/admin/events')
+  static getEvents(params: { from_date?: string; to_date?: string } = {}): Promise<{ items: EventItem[] }> {
+    const qs = new URLSearchParams()
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/events${suffix}`)
   }
   static createEvent(body: Partial<EventItem>): Promise<EventItem> {
     return this.request('/api/admin/events', { method: 'POST', body: JSON.stringify(body) })
@@ -214,6 +224,15 @@ export class AdminApi {
     if (title) fd.append('title', title)
     return this.request('/api/admin/upload-cover', { method: 'POST', body: fd })
   }
+
+  static uploadFile(file: File, category = 'attachments', title = '', isPublicGallery = false): Promise<MediaItem> {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('category', category)
+    if (title) fd.append('title', title)
+    fd.append('is_public_gallery', String(isPublicGallery))
+    return this.request('/api/admin/upload-file', { method: 'POST', body: fd })
+  }
   static deleteMedia(id: string): Promise<void> {
     return this.request(`/api/admin/media/${id}`, { method: 'DELETE' })
   }
@@ -232,8 +251,13 @@ export class AdminApi {
   ): Promise<PublicUserItem> {
     return this.request(`/api/admin/users/${id}/affiliation`, { method: 'PATCH', body: JSON.stringify(body) })
   }
-  static getSubmissions(): Promise<{ items: SubmissionItem[] }> {
-    return this.request('/api/admin/submissions')
+  static getSubmissions(params: { status?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: SubmissionItem[] }> {
+    const qs = new URLSearchParams()
+    if (params.status) qs.set('status', params.status)
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/submissions${suffix}`)
   }
   static updateSubmission(id: string, body: { status?: string; admin_note?: string }): Promise<SubmissionItem> {
     return this.request(`/api/admin/submissions/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
@@ -340,7 +364,12 @@ export class AdminApi {
   ): Promise<AdminUser> {
     return this.request(`/api/admin/admins/${id}`, { method: 'PUT', body: JSON.stringify(body) })
   }
-  static getAuditLogs(): Promise<{ items: AuditLogItem[] }> {
-    return this.request('/api/admin/audit-logs')
+  static getAuditLogs(params: { limit?: number; from_date?: string; to_date?: string } = {}): Promise<{ items: AuditLogItem[] }> {
+    const qs = new URLSearchParams()
+    if (params.limit) qs.set('limit', String(params.limit))
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/audit-logs${suffix}`)
   }
 }

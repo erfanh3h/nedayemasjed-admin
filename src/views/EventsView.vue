@@ -7,13 +7,18 @@ import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { CustomFieldSchema, EventItem, EventRegistrationItem } from '../types'
+import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const events = ref<EventItem[]>([])
 const loading = ref(true)
+const saving = ref(false)
 const editingId = ref<string | null>(null)
 const showForm = ref(false)
 const searchQuery = ref('')
 const statusFilter = ref('')
+const fromDate = ref('')
+const toDate = ref('')
+const coverFile = ref<File | null>(null)
 const selectedEventForRegs = ref<EventItem | null>(null)
 const registrations = ref<EventRegistrationItem[]>([])
 const regSearch = ref('')
@@ -70,6 +75,7 @@ const filteredRegs = computed(() => {
 
 function resetForm() {
   editingId.value = null
+  coverFile.value = null
   form.title = ''
   form.summary = ''
   form.description = ''
@@ -91,6 +97,7 @@ function resetForm() {
 
 function editEvent(evt: EventItem) {
   editingId.value = evt.id
+  coverFile.value = null
   form.title = evt.title
   form.summary = evt.summary
   form.description = evt.description
@@ -125,7 +132,10 @@ function addCustomField() {
 async function loadEvents() {
   loading.value = true
   try {
-    const res = await AdminApi.getEvents()
+    const res = await AdminApi.getEvents({
+      from_date: fromDate.value || undefined,
+      to_date: toDate.value || undefined,
+    })
     events.value = res.items
   } finally {
     loading.value = false
@@ -133,12 +143,15 @@ async function loadEvents() {
 }
 
 async function saveEvent() {
+  saving.value = true
   try {
+    const coverUrl = await resolveCoverUpload(form.cover_image_url, coverFile.value, 'events', form.title)
+    const payload = { ...form, cover_image_url: coverUrl }
     if (editingId.value) {
-      await AdminApi.updateEvent(editingId.value, { ...form })
+      await AdminApi.updateEvent(editingId.value, payload)
       adminStore.toast('رویداد ویرایش شد.', 'success')
     } else {
-      await AdminApi.createEvent({ ...form })
+      await AdminApi.createEvent(payload)
       adminStore.toast('رویداد جدید ایجاد شد.', 'success')
     }
     showForm.value = false
@@ -146,6 +159,8 @@ async function saveEvent() {
     await loadEvents()
   } catch (err) {
     adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره رویداد', 'error')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -217,14 +232,25 @@ onMounted(loadEvents)
             <option value="camp">اردو</option>
           </select>
         </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <label>انتخاب یک‌جای بازه تاریخ و ساعت رویداد (تقویم شمسی)</label>
+          <PersianDatePicker
+            v-model:from-value="form.start_at"
+            v-model:to-value="form.end_at"
+            range
+            enable-time
+            placeholder="انتخاب بازه شروع و پایان رویداد از روی تقویم..."
+          />
+        </div>
         <div class="field">
-          <label>زمان برگزاری (تقویم شمسی) *</label>
+          <label>زمان شروع / شرح برگزاری *</label>
           <PersianDatePicker
             v-model="form.start_at"
             enable-time
             allow-manual-text
+            allow-range
             required
-            placeholder="انتخاب تاریخ و ساعت شمسی..."
+            placeholder="انتخاب تاریخ شمسی یا شرح (مثلاً پنج‌شنبه‌ها)..."
           />
         </div>
         <div class="field">
@@ -250,9 +276,11 @@ onMounted(loadEvents)
         <div class="field" style="grid-column: 1 / -1">
           <CoverImageUploader
             v-model="form.cover_image_url"
+            v-model:pending-file="coverFile"
+            defer-upload
             category="events"
             :title="form.title"
-            label="تصویر شاخص رویداد (آپلود مستقیم یا لینک)"
+            label="تصویر شاخص رویداد (انتخاب فایل مستقیم داخل فرم)"
           />
         </div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
@@ -288,6 +316,7 @@ onMounted(loadEvents)
               <option value="text">متنی</option>
               <option value="number">عددی</option>
               <option value="date">تاریخ شمسی (تقویم)</option>
+              <option value="date_range">بازه تاریخ شمسی (تقویم)</option>
               <option value="select">لیست انتخابی</option>
               <option value="checkbox">تیک تایید</option>
               <option value="textarea">متن چندخطی</option>
@@ -309,8 +338,10 @@ onMounted(loadEvents)
         </div>
 
         <div style="grid-column: 1 / -1; display: flex; gap: 10px">
-          <button type="submit" class="btn btn-primary">{{ editingId ? 'ذخیره تغییرات رویداد' : 'ثبت و انتشار رویداد' }}</button>
-          <button type="button" class="btn btn-outline" @click="showForm = false; resetForm()">بستن</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{ saving ? 'در حال ارسال و ذخیره...' : editingId ? 'ذخیره تغییرات رویداد' : 'ثبت و انتشار رویداد' }}
+          </button>
+          <button type="button" class="btn btn-outline" :disabled="saving" @click="showForm = false; resetForm()">بستن</button>
         </div>
       </form>
     </div>
@@ -322,6 +353,15 @@ onMounted(loadEvents)
           <input v-model="searchQuery" class="input" placeholder="جستجو در عنوان یا مکان رویداد..." />
         </div>
         <div class="toolbar-group">
+          <PersianDatePicker
+            v-model:from-value="fromDate"
+            v-model:to-value="toDate"
+            range
+            mode="iso"
+            compact
+            placeholder="بازه تاریخ ثبت..."
+            @range-change="loadEvents"
+          />
           <select v-model="statusFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه وضعیت‌ها</option>
             <option value="published">منتشرشده</option>
@@ -367,7 +407,10 @@ onMounted(loadEvents)
                 <span v-if="evt.requires_auth" class="badge"><Lock :size="12" /> فقط اعضا</span>
                 <span v-else class="badge badge-green">عضو و مهمان</span>
               </td>
-              <td>{{ evt.start_at }}</td>
+              <td>
+                <span>{{ evt.start_at }}</span>
+                <div v-if="evt.end_at" class="muted text-sm">تا {{ evt.end_at }}</div>
+              </td>
               <td class="tabular">
                 <div class="cap-cell">
                   <span>{{ fmt(evt.registered_count) }} / {{ evt.capacity ? fmt(evt.capacity) : '∞' }}</span>

@@ -2,13 +2,18 @@
 import { onMounted, ref } from 'vue'
 import { CreditCard, Globe, LayoutGrid, Palette, Phone, Plus, Save, Trash2, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CoverImageUploader from '../components/CoverImageUploader.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { SiteSettings } from '../types'
+import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const settings = ref<SiteSettings | null>(null)
 const saving = ref(false)
 const activeTab = ref<'brand' | 'nav' | 'home' | 'payments' | 'contact' | 'forms'>('brand')
+const logoFile = ref<File | null>(null)
+const heroImageFile = ref<File | null>(null)
+const faviconFile = ref<File | null>(null)
 
 onMounted(async () => {
   settings.value = await AdminApi.getSettings()
@@ -62,6 +67,22 @@ async function saveSettings() {
   if (!settings.value) return
   saving.value = true
   try {
+    settings.value.logo_url = await resolveCoverUpload(settings.value.logo_url, logoFile.value, 'banner', 'لوگو سایت')
+    settings.value.theme.hero_image_url = await resolveCoverUpload(
+      settings.value.theme.hero_image_url,
+      heroImageFile.value,
+      'banner',
+      'بنر اصلی سایت',
+    )
+    settings.value.favicon_url = await resolveCoverUpload(
+      settings.value.favicon_url,
+      faviconFile.value,
+      'banner',
+      'فاوآیکون سایت',
+    )
+    logoFile.value = null
+    heroImageFile.value = null
+    faviconFile.value = null
     settings.value = await AdminApi.updateSettings(settings.value)
     adminStore.toast('تنظیمات وب‌سایت با موفقیت ذخیره و اعمال شد.', 'success')
   } catch (err) {
@@ -128,8 +149,36 @@ async function saveSettings() {
           <div class="field"><label>رنگ تاکیدی (Accent)</label><input v-model="settings.theme.accent_color" type="color" class="input" style="height: 42px; padding: 4px" /></div>
           <div class="field"><label>عنوان بنر اصلی</label><input v-model="settings.theme.hero_title" class="input" /></div>
           <div class="field"><label>توضیح بنر اصلی</label><input v-model="settings.theme.hero_subtitle" class="input" /></div>
-          <div class="field"><label>لینک تصویر لوگو</label><input v-model="settings.logo_url" class="input" dir="ltr" /></div>
-          <div class="field"><label>لینک تصویر بنر Hero</label><input v-model="settings.theme.hero_image_url" class="input" dir="ltr" /></div>
+          <div class="field">
+            <CoverImageUploader
+              v-model="settings.logo_url"
+              v-model:pending-file="logoFile"
+              defer-upload
+              category="banner"
+              title="لوگوی مسجد"
+              label="تصویر لوگو (انتخاب فایل مستقیم)"
+            />
+          </div>
+          <div class="field">
+            <CoverImageUploader
+              v-model="settings.theme.hero_image_url"
+              v-model:pending-file="heroImageFile"
+              defer-upload
+              category="banner"
+              title="بنر صفحه اصلی"
+              label="تصویر بنر Hero (انتخاب فایل مستقیم)"
+            />
+          </div>
+          <div class="field" style="grid-column: 1 / -1">
+            <CoverImageUploader
+              v-model="settings.favicon_url"
+              v-model:pending-file="faviconFile"
+              defer-upload
+              category="banner"
+              title="فاوآیکون سایت"
+              label="آیکون تب مرورگر / Favicon (انتخاب فایل مستقیم)"
+            />
+          </div>
           <div class="field"><label>متن نوار اطلاعیه بالای سایت</label><input v-model="settings.theme.announcement_text" class="input" /></div>
           <div class="field"><label>لینک نوار اطلاعیه</label><input v-model="settings.theme.announcement_link" class="input" dir="ltr" /></div>
         </div>
@@ -325,6 +374,7 @@ async function saveSettings() {
                 <option value="text">متنی</option>
                 <option value="number">عددی</option>
                 <option value="date">تاریخ شمسی (تقویم)</option>
+                <option value="date_range">بازه تاریخ شمسی (تقویم)</option>
                 <option value="select">لیست کشویی</option>
                 <option value="textarea">متن بلند</option>
               </select>
@@ -343,6 +393,7 @@ async function saveSettings() {
                 <option value="text">متنی</option>
                 <option value="number">عددی</option>
                 <option value="date">تاریخ شمسی (تقویم)</option>
+                <option value="date_range">بازه تاریخ شمسی (تقویم)</option>
                 <option value="select">لیست کشویی</option>
                 <option value="textarea">متن بلند</option>
               </select>

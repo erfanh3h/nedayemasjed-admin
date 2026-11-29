@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Image as ImageIcon, Link2, Trash2, Upload } from 'lucide-vue-next'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -7,27 +7,61 @@ import { adminStore } from '../stores/adminStore'
 const props = withDefaults(
   defineProps<{
     modelValue: string
+    pendingFile?: File | null
+    deferUpload?: boolean
     category?: string
     title?: string
     label?: string
+    hint?: string
+    accept?: string
   }>(),
   {
     modelValue: '',
+    pendingFile: undefined,
+    deferUpload: false,
     category: 'covers',
     title: '',
     label: 'تصویر شاخص / کاور',
+    hint: 'فرمت‌های JPG، PNG، WEBP یا SVG (بهینه‌سازی خودکار حجم بدون افت کیفیت)',
+    accept: 'image/jpeg,image/png,image/webp,image/gif,image/svg+xml',
   },
 )
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
+  (e: 'update:pendingFile', file: File | null): void
 }>()
 
 const uploading = ref(false)
 const showUrlInput = ref(false)
+const dragging = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const localObjectUrl = ref('')
+
+const isDeferred = computed(() => props.deferUpload || props.pendingFile !== undefined)
+
+watch(
+  () => props.pendingFile,
+  (file) => {
+    if (localObjectUrl.value) {
+      URL.revokeObjectURL(localObjectUrl.value)
+      localObjectUrl.value = ''
+    }
+    if (file) {
+      localObjectUrl.value = URL.createObjectURL(file)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (localObjectUrl.value) {
+    URL.revokeObjectURL(localObjectUrl.value)
+  }
+})
 
 const previewUrl = computed(() => {
+  if (localObjectUrl.value) return localObjectUrl.value
   const url = (props.modelValue || '').trim()
   if (!url) return ''
   if (url.startsWith('http://') || url.startsWith('https://')) return url
@@ -35,33 +69,55 @@ const previewUrl = computed(() => {
   return base ? `${base}${url}` : url
 })
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 function triggerPick() {
   fileInputRef.value?.click()
+}
+
+async function processFile(file: File | undefined) {
+  if (!file) return
+  if (!file.type.startsWith('image/') && !/\.(jpg|jpeg|png|webp|gif|svg|bmp|avif)$/i.test(file.name)) {
+    adminStore.toast('لطفاً یک فایل تصویری معتبر (JPG, PNG, WEBP, SVG) انتخاب کنید.', 'error')
+    return
+  }
+
+  if (isDeferred.value) {
+    emit('update:pendingFile', file)
+    return
+  }
+
+  uploading.value = true
+  try {
+    const res = await AdminApi.uploadCoverImage(file, props.category, props.title || file.name)
+    emit('update:modelValue', res.url)
+    adminStore.toast('تصویر با موفقیت آپلود و بهینه‌سازی شد.', 'success')
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در آپلود تصویر', 'error')
+  } finally {
+    uploading.value = false
+  }
 }
 
 async function onFileSelected(ev: Event) {
   const input = ev.target as HTMLInputElement
   const file = input.files?.[0]
-  if (!file) return
-  if (!file.type.startsWith('image/')) {
-    adminStore.toast('لطفاً یک فایل تصویری معتبر (JPG, PNG, WEBP) انتخاب کنید.', 'error')
-    input.value = ''
-    return
-  }
-  uploading.value = true
-  try {
-    const res = await AdminApi.uploadCoverImage(file, props.category, props.title || file.name)
-    emit('update:modelValue', res.url)
-    adminStore.toast('تصویر کاور با موفقیت آپلود شد.', 'success')
-  } catch (err) {
-    adminStore.toast(err instanceof Error ? err.message : 'خطا در آپلود تصویر کاور', 'error')
-  } finally {
-    uploading.value = false
-    input.value = ''
-  }
+  await processFile(file)
+  input.value = ''
+}
+
+async function onDrop(ev: DragEvent) {
+  dragging.value = false
+  const file = ev.dataTransfer?.files?.[0]
+  await processFile(file)
 }
 
 function clearCover() {
+  emit('update:pendingFile', null)
   emit('update:modelValue', '')
 }
 </script>
@@ -72,34 +128,57 @@ function clearCover() {
       <label class="cover-label">{{ label }}</label>
       <button type="button" class="link-toggle" @click="showUrlInput = !showUrlInput">
         <Link2 :size="13" />
-        <span>{{ showUrlInput ? 'بستن لینک دستی' : 'وارد کردن لینک مستقیم' }}</span>
+        <span>{{ showUrlInput ? 'بستن لینک دستی' : 'لینک خارجی (اختیاری)' }}</span>
       </button>
     </div>
 
     <input
       ref="fileInputRef"
       type="file"
-      accept="image/jpeg,image/png,image/webp,image/gif"
+      :accept="accept"
       class="sr-input"
       @change="onFileSelected"
     />
 
-    <div v-if="previewUrl" class="preview-card">
-      <img :src="previewUrl" alt="پیش‌نمایش کاور" class="preview-img" />
-      <div class="preview-actions">
-        <button type="button" class="btn btn-outline btn-sm" :disabled="uploading" @click="triggerPick">
-          <Upload :size="13" /> {{ uploading ? 'در حال آپلود...' : 'تغییر تصویر' }}
-        </button>
-        <button type="button" class="btn btn-danger btn-sm btn-icon" aria-label="حذف تصویر کاور" @click="clearCover">
-          <Trash2 :size="13" />
-        </button>
+    <div
+      v-if="previewUrl"
+      class="preview-card"
+      :class="{ 'is-dragging': dragging }"
+      @dragover.prevent="dragging = true"
+      @dragleave.prevent="dragging = false"
+      @drop.prevent="onDrop"
+    >
+      <img :src="previewUrl" alt="پیش‌نمایش تصویر" class="preview-img" />
+      <div class="preview-meta">
+        <div v-if="pendingFile" class="pending-info">
+          <strong class="pending-name">{{ pendingFile.name }}</strong>
+          <span class="badge badge-accent">{{ formatBytes(pendingFile.size) }} · آماده ارسال همراه فرم</span>
+        </div>
+        <div class="preview-actions">
+          <button type="button" class="btn btn-outline btn-sm" :disabled="uploading" @click="triggerPick">
+            <Upload :size="13" /> {{ uploading ? 'در حال آپلود...' : 'تغییر فایل' }}
+          </button>
+          <button type="button" class="btn btn-danger btn-sm btn-icon" aria-label="حذف تصویر" @click="clearCover">
+            <Trash2 :size="13" />
+          </button>
+        </div>
       </div>
     </div>
 
-    <button v-else type="button" class="drop-zone" :disabled="uploading" @click="triggerPick">
+    <button
+      v-else
+      type="button"
+      class="drop-zone"
+      :class="{ 'is-dragging': dragging }"
+      :disabled="uploading"
+      @click="triggerPick"
+      @dragover.prevent="dragging = true"
+      @dragleave.prevent="dragging = false"
+      @drop.prevent="onDrop"
+    >
       <ImageIcon :size="20" class="drop-ico" />
-      <span class="drop-title">{{ uploading ? 'در حال آپلود تصویر...' : 'انتخاب و آپلود تصویر شاخص' }}</span>
-      <span class="drop-hint">فرمت‌های JPG، PNG یا WEBP (نسبت پیشنهادی ۱۶:۹)</span>
+      <span class="drop-title">{{ uploading ? 'در حال آپلود تصویر...' : 'انتخاب فایل تصویر از سیستم (یا کشیدن و رها کردن)' }}</span>
+      <span class="drop-hint">{{ hint }}</span>
     </button>
 
     <input
@@ -107,8 +186,8 @@ function clearCover() {
       :value="modelValue"
       class="input"
       dir="ltr"
-      placeholder="/media/image/... یا https://..."
-      @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+      placeholder="https://... یا /media/image/..."
+      @input="emit('update:pendingFile', null); emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
   </div>
 </template>
@@ -169,7 +248,9 @@ function clearCover() {
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.drop-zone:hover:not(:disabled) {
+.drop-zone:hover:not(:disabled),
+.drop-zone.is-dragging,
+.preview-card.is-dragging {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
@@ -199,12 +280,35 @@ function clearCover() {
 }
 
 .preview-img {
-  width: 120px;
+  width: 112px;
   height: 68px;
   object-fit: cover;
   border-radius: 7px;
   border: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+.preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pending-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pending-name {
+  font-size: 0.8rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .preview-actions {

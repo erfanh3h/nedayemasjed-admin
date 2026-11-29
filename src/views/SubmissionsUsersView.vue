@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { HelpCircle, Inbox, Plus, Search, Trash2, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { FaqItem, PublicUserItem, SubmissionItem } from '../types'
@@ -13,6 +14,8 @@ const loading = ref(true)
 const showFaqForm = ref(false)
 const userAffiliationFilter = ref('')
 const searchQuery = ref('')
+const subFromDate = ref('')
+const subToDate = ref('')
 
 const canSubmissions = computed(() => adminStore.hasPermission('submissions.manage'))
 const canUsers = computed(() => adminStore.hasPermission('users.manage'))
@@ -66,7 +69,12 @@ async function loadAll() {
   try {
     const tasks: Promise<unknown>[] = []
     if (canSubmissions.value) {
-      tasks.push(AdminApi.getSubmissions().then((r) => (submissions.value = r.items)))
+      tasks.push(
+        AdminApi.getSubmissions({
+          from_date: subFromDate.value || undefined,
+          to_date: subToDate.value || undefined,
+        }).then((r) => (submissions.value = r.items)),
+      )
       tasks.push(AdminApi.getFaqs().then((r) => (faqs.value = r.items)))
     }
     if (canUsers.value) {
@@ -191,7 +199,18 @@ onMounted(loadAll)
           <Search :size="15" class="search-icon" />
           <input v-model="searchQuery" class="input" placeholder="جستجو در نام، موضوع یا کد پیگیری..." />
         </div>
-        <span class="muted tabular">{{ fmt(filteredSubmissions.length) }} پیام</span>
+        <div class="toolbar-group">
+          <PersianDatePicker
+            v-model:from-value="subFromDate"
+            v-model:to-value="subToDate"
+            range
+            mode="iso"
+            compact
+            placeholder="بازه تاریخ پیام..."
+            @range-change="loadAll"
+          />
+          <span class="muted tabular">{{ fmt(filteredSubmissions.length) }} پیام</span>
+        </div>
       </div>
 
       <div v-if="loading" class="skeleton" style="height: 180px" />

@@ -2,9 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { BookOpen, ClipboardList, Download, Pin, Plus, Quote, Shield, Sparkles, Trash2, UserCheck } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
+import { resolveCoverUpload } from '../utils/uploadHelper'
 import type {
   BasijProgramItem,
   DevotionalTextItem,
@@ -34,6 +36,7 @@ const activeTab = ref<TabKey>(
 
 const showFigureForm = ref(false)
 const editingFigureId = ref<string | null>(null)
+const figurePhotoFile = ref<File | null>(null)
 const figureForm = reactive({
   full_name: '',
   role_title: '',
@@ -50,6 +53,7 @@ const figureForm = reactive({
 
 const showYouthForm = ref(false)
 const editingYouthId = ref<string | null>(null)
+const youthCoverFile = ref<File | null>(null)
 const youthForm = reactive({
   title: '',
   category: 'معرفتی و قرآنی',
@@ -67,6 +71,7 @@ const youthForm = reactive({
 
 const showBasijForm = ref(false)
 const editingBasijId = ref<string | null>(null)
+const basijCoverFile = ref<File | null>(null)
 const basijForm = reactive({
   title: '',
   category: 'حلقه صالحین',
@@ -112,6 +117,7 @@ async function loadAll() {
 
 function resetFigure() {
   editingFigureId.value = null
+  figurePhotoFile.value = null
   Object.assign(figureForm, {
     full_name: '',
     role_title: '',
@@ -129,21 +135,28 @@ function resetFigure() {
 
 function editFigure(f: MosqueFigureItem) {
   editingFigureId.value = f.id
+  figurePhotoFile.value = null
   Object.assign(figureForm, f)
   showFigureForm.value = true
 }
 
 async function saveFigure() {
-  if (editingFigureId.value) {
-    await AdminApi.updateFigure(editingFigureId.value, { ...figureForm })
-    adminStore.toast('مشخصات مسئول ویرایش شد.', 'success')
-  } else {
-    await AdminApi.createFigure({ ...figureForm })
-    adminStore.toast('شخصیت جدید اضافه شد.', 'success')
+  try {
+    const photoUrl = await resolveCoverUpload(figureForm.photo_url, figurePhotoFile.value, 'figures', figureForm.full_name)
+    const payload = { ...figureForm, photo_url: photoUrl }
+    if (editingFigureId.value) {
+      await AdminApi.updateFigure(editingFigureId.value, payload)
+      adminStore.toast('مشخصات مسئول ویرایش شد.', 'success')
+    } else {
+      await AdminApi.createFigure(payload)
+      adminStore.toast('شخصیت جدید اضافه شد.', 'success')
+    }
+    showFigureForm.value = false
+    resetFigure()
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره مشخصات', 'error')
   }
-  showFigureForm.value = false
-  resetFigure()
-  await loadAll()
 }
 
 async function deleteFigure(id: string) {
@@ -154,6 +167,7 @@ async function deleteFigure(id: string) {
 
 function resetYouth() {
   editingYouthId.value = null
+  youthCoverFile.value = null
   Object.assign(youthForm, {
     title: '',
     category: 'معرفتی و قرآنی',
@@ -172,21 +186,28 @@ function resetYouth() {
 
 function editYouth(y: YouthProgramItem) {
   editingYouthId.value = y.id
+  youthCoverFile.value = null
   Object.assign(youthForm, y)
   showYouthForm.value = true
 }
 
 async function saveYouth() {
-  if (editingYouthId.value) {
-    await AdminApi.updateYouthProgram(editingYouthId.value, { ...youthForm })
-    adminStore.toast('برنامه نوجوانان ویرایش شد.', 'success')
-  } else {
-    await AdminApi.createYouthProgram({ ...youthForm })
-    adminStore.toast('برنامه جدید نوجوانان اضافه شد.', 'success')
+  try {
+    const coverUrl = await resolveCoverUpload(youthForm.cover_image_url, youthCoverFile.value, 'youth', youthForm.title)
+    const payload = { ...youthForm, cover_image_url: coverUrl }
+    if (editingYouthId.value) {
+      await AdminApi.updateYouthProgram(editingYouthId.value, payload)
+      adminStore.toast('برنامه نوجوانان ویرایش شد.', 'success')
+    } else {
+      await AdminApi.createYouthProgram(payload)
+      adminStore.toast('برنامه جدید نوجوانان اضافه شد.', 'success')
+    }
+    showYouthForm.value = false
+    resetYouth()
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره برنامه', 'error')
   }
-  showYouthForm.value = false
-  resetYouth()
-  await loadAll()
 }
 
 async function deleteYouth(id: string) {
@@ -196,6 +217,7 @@ async function deleteYouth(id: string) {
 
 function resetBasij() {
   editingBasijId.value = null
+  basijCoverFile.value = null
   Object.assign(basijForm, {
     title: '',
     category: 'حلقه صالحین',
@@ -214,21 +236,28 @@ function resetBasij() {
 
 function editBasij(b: BasijProgramItem) {
   editingBasijId.value = b.id
+  basijCoverFile.value = null
   Object.assign(basijForm, b)
   showBasijForm.value = true
 }
 
 async function saveBasij() {
-  if (editingBasijId.value) {
-    await AdminApi.updateBasijProgram(editingBasijId.value, { ...basijForm })
-    adminStore.toast('برنامه بسیج ویرایش شد.', 'success')
-  } else {
-    await AdminApi.createBasijProgram({ ...basijForm })
-    adminStore.toast('برنامه جدید بسیج اضافه شد.', 'success')
+  try {
+    const coverUrl = await resolveCoverUpload(basijForm.cover_image_url, basijCoverFile.value, 'basij', basijForm.title)
+    const payload = { ...basijForm, cover_image_url: coverUrl }
+    if (editingBasijId.value) {
+      await AdminApi.updateBasijProgram(editingBasijId.value, payload)
+      adminStore.toast('برنامه بسیج ویرایش شد.', 'success')
+    } else {
+      await AdminApi.createBasijProgram(payload)
+      adminStore.toast('برنامه جدید بسیج اضافه شد.', 'success')
+    }
+    showBasijForm.value = false
+    resetBasij()
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ذخیره برنامه بسیج', 'error')
   }
-  showBasijForm.value = false
-  resetBasij()
-  await loadAll()
 }
 
 async function deleteBasij(id: string) {
@@ -331,7 +360,16 @@ onMounted(loadAll)
         <div class="field"><label>تلفن ثابت</label><input v-model="figureForm.phone" class="input" dir="ltr" /></div>
         <div class="field"><label>آیدی ایتا</label><input v-model="figureForm.eitaa_id" class="input" dir="ltr" /></div>
         <div class="field"><label>زمان حضور / پاسخگویی</label><input v-model="figureForm.office_hours" class="input" /></div>
-        <div class="field"><label>لینک تصویر</label><input v-model="figureForm.photo_url" class="input" dir="ltr" /></div>
+        <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="figureForm.photo_url"
+            v-model:pending-file="figurePhotoFile"
+            defer-upload
+            category="figures"
+            :title="figureForm.full_name"
+            label="تصویر پرسنلی مسئول (انتخاب فایل مستقیم داخل فرم)"
+          />
+        </div>
         <div class="field"><label>ترتیب نمایش</label><input v-model.number="figureForm.order" type="number" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>معرفی کوتاه</label><textarea v-model="figureForm.bio" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
@@ -380,10 +418,20 @@ onMounted(loadAll)
       <form v-if="showYouthForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveYouth">
         <div class="field"><label>عنوان برنامه *</label><input v-model="youthForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="youthForm.schedule" enable-time allow-manual-text placeholder="انتخاب تاریخ و ساعت شمسی یا شرح برنامه..." /></div>
+        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="youthForm.schedule" enable-time allow-manual-text allow-range placeholder="انتخاب تاریخ/بازه شمسی یا شرح برنامه..." /></div>
         <div class="field"><label>مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="youthForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
+        <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="youthForm.cover_image_url"
+            v-model:pending-file="youthCoverFile"
+            defer-upload
+            category="youth"
+            :title="youthForm.title"
+            label="تصویر برنامه نوجوانان (انتخاب فایل مستقیم داخل فرم)"
+          />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="youthForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
           <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="youthForm.is_active" type="checkbox" /> فعال</label>
@@ -428,10 +476,20 @@ onMounted(loadAll)
       <form v-if="showBasijForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveBasij">
         <div class="field"><label>عنوان برنامه *</label><input v-model="basijForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="basijForm.schedule" enable-time allow-manual-text placeholder="انتخاب تاریخ و ساعت شمسی یا شرح برنامه..." /></div>
+        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="basijForm.schedule" enable-time allow-manual-text allow-range placeholder="انتخاب تاریخ/بازه شمسی یا شرح برنامه..." /></div>
         <div class="field"><label>مسئول / سرگروه</label><input v-model="basijForm.coordinator_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="basijForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>
+        <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="basijForm.cover_image_url"
+            v-model:pending-file="basijCoverFile"
+            defer-upload
+            category="basij"
+            :title="basijForm.title"
+            label="تصویر برنامه بسیج (انتخاب فایل مستقیم داخل فرم)"
+          />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="basijForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
           <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="basijForm.is_active" type="checkbox" /> فعال</label>
