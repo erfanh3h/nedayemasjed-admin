@@ -324,6 +324,7 @@ async function saveSettings() {
               <select v-model="f.field_type" class="select">
                 <option value="text">متنی</option>
                 <option value="number">عددی</option>
+                <option value="date">تاریخ شمسی (تقویم)</option>
                 <option value="select">لیست کشویی</option>
                 <option value="textarea">متن بلند</option>
               </select>
@@ -341,6 +342,7 @@ async function saveSettings() {
               <select v-model="f.field_type" class="select">
                 <option value="text">متنی</option>
                 <option value="number">عددی</option>
+                <option value="date">تاریخ شمسی (تقویم)</option>
                 <option value="select">لیست کشویی</option>
                 <option value="textarea">متن بلند</option>
               </select>

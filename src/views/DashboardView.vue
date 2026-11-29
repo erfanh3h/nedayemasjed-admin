@@ -15,6 +15,7 @@ import {
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
+import { formatIsoToJalaliFull, formatIsoToJalaliShort } from '../utils/jalali'
 import type { ReportsOverview } from '../types'
 
 const loading = ref(true)
@@ -304,7 +305,7 @@ onMounted(loadData)
                 :style="{ height: `${Math.max(8, Math.round((d.amount_toman / maxDailyRevenue) * 100))}%` }"
               />
             </div>
-            <div class="chart-date tabular" dir="ltr">{{ d.date.slice(5) }}</div>
+            <div class="chart-date tabular">{{ formatIsoToJalaliShort(d.date) }}</div>
           </div>
         </div>
 
@@ -319,7 +320,7 @@ onMounted(loadData)
             </thead>
             <tbody>
               <tr v-for="d in report.daily_revenue" :key="d.date">
-                <td dir="ltr" class="tabular">{{ d.date }}</td>
+                <td class="tabular">{{ formatIsoToJalaliFull(d.date) }}</td>
                 <td class="tabular">{{ fmt(d.count) }} مورد</td>
                 <td class="tabular"><strong>{{ fmt(d.amount_toman) }}</strong> تومان</td>
               </tr>

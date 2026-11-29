@@ -15,6 +15,7 @@ import type {
   PostItem,
   ProgramEnrollmentItem,
   PublicUserItem,
+  PublicTransparencyReport,
   ReportsOverview,
   RoleDefinition,
   SiteSettings,
@@ -90,6 +91,15 @@ export class AdminApi {
   }
 
   // Reports
+  static getTransparencyPreview(params?: { purpose?: string; from_date?: string; to_date?: string }): Promise<PublicTransparencyReport> {
+    const qs = new URLSearchParams()
+    if (params?.purpose) qs.set('purpose', params.purpose)
+    if (params?.from_date) qs.set('from_date', params.from_date)
+    if (params?.to_date) qs.set('to_date', params.to_date)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/reports/transparency${suffix}`)
+  }
+
   static getReportsOverview(): Promise<ReportsOverview> {
     return this.request('/api/admin/reports/overview')
   }
@@ -156,11 +166,13 @@ export class AdminApi {
   static deleteCampaign(id: string): Promise<void> {
     return this.request(`/api/admin/campaigns/${id}`, { method: 'DELETE' })
   }
-  static getPayments(params: { status?: string; actor_type?: string; q?: string } = {}): Promise<{ items: PaymentItem[] }> {
+  static getPayments(params: { status?: string; actor_type?: string; q?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PaymentItem[] }> {
     const qs = new URLSearchParams()
     if (params.status) qs.set('status', params.status)
     if (params.actor_type) qs.set('actor_type', params.actor_type)
     if (params.q) qs.set('q', params.q)
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/admin/payments${suffix}`)
   }
@@ -179,6 +191,7 @@ export class AdminApi {
     receipt_number?: string
     description?: string
     is_anonymous_public?: boolean
+    payment_date?: string
   }): Promise<PaymentItem> {
     return this.request('/api/admin/payments/cash', {
       method: 'POST',

@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { BookOpen, ClipboardList, Download, Pin, Plus, Quote, Shield, Sparkles, Trash2, UserCheck } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type {
@@ -379,7 +380,7 @@ onMounted(loadAll)
       <form v-if="showYouthForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveYouth">
         <div class="field"><label>عنوان برنامه *</label><input v-model="youthForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری</label><input v-model="youthForm.schedule" class="input" /></div>
+        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="youthForm.schedule" enable-time allow-manual-text placeholder="انتخاب تاریخ و ساعت شمسی یا شرح برنامه..." /></div>
         <div class="field"><label>مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="youthForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
@@ -427,7 +428,7 @@ onMounted(loadAll)
       <form v-if="showBasijForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveBasij">
         <div class="field"><label>عنوان برنامه *</label><input v-model="basijForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری</label><input v-model="basijForm.schedule" class="input" /></div>
+        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="basijForm.schedule" enable-time allow-manual-text placeholder="انتخاب تاریخ و ساعت شمسی یا شرح برنامه..." /></div>
         <div class="field"><label>مسئول / سرگروه</label><input v-model="basijForm.coordinator_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="basijForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>

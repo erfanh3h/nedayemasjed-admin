@@ -1,21 +1,41 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Banknote, Check, Clock, Download, HeartHandshake, Plus, Search, Trash2, Wallet, X } from 'lucide-vue-next'
+import {
+  Banknote,
+  BarChart3,
+  Check,
+  Clock,
+  Download,
+  HeartHandshake,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { CampaignCategoryItem, CampaignItem, PaymentItem } from '../types'
+import type { CampaignCategoryItem, CampaignItem, PaymentItem, PublicTransparencyReport } from '../types'
+import { formatIsoMonthToJalali, formatIsoToJalaliFull } from '../utils/jalali'
 
+const activeTab = ref<'payments' | 'campaigns' | 'transparency'>('payments')
 const campaigns = ref<CampaignItem[]>([])
-const categories = ref<CampaignCategoryItem[]>([])
 const payments = ref<PaymentItem[]>([])
+const categories = ref<CampaignCategoryItem[]>([])
+const transparency = ref<PublicTransparencyReport | null>(null)
 const loading = ref(true)
-const activeTab = ref<'payments' | 'campaigns'>('payments')
-const showForm = ref(false)
-const showCashForm = ref(false)
+
 const statusFilter = ref('')
 const actorFilter = ref('')
+const fromDate = ref('')
+const toDate = ref('')
 const paymentSearch = ref('')
+
+const showForm = ref(false)
+const showCashForm = ref(false)
 
 const cashForm = reactive({
   target_id: '',
@@ -24,6 +44,7 @@ const cashForm = reactive({
   donor_mobile: '',
   receipt_number: '',
   description: '',
+  payment_date: '',
   is_anonymous_public: false,
 })
 
@@ -42,10 +63,26 @@ function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
 }
 
+function fmtShortToman(n: number) {
+  const val = n || 0
+  if (val >= 1_000_000) {
+    return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(val / 1_000_000)} م`
+  }
+  if (val >= 1_000) {
+    return `${new Intl.NumberFormat('fa-IR').format(Math.round(val / 1_000))} هـ`
+  }
+  return fmt(val)
+}
+
 const pendingReviewCount = computed(() => payments.value.filter((p) => p.status === 'pending_review').length)
 const totalPaidAmount = computed(() =>
   payments.value.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (p.amount_toman || 0), 0),
 )
+
+const maxMonthlyTotal = computed(() => {
+  const rows = transparency.value?.monthly_trend || []
+  return Math.max(1, ...rows.map((m) => m.total_toman || 0))
+})
 
 const filteredPayments = computed(() => {
   const q = paymentSearch.value.trim().toLowerCase()
@@ -67,16 +104,34 @@ function statusLabel(s: string) {
   return s
 }
 
+function methodLabel(m?: string) {
+  if (m === 'cash') return 'نقدی حضوری'
+  if (m === 'card_transfer') return 'کارت به کارت'
+  return 'درگاه آنلاین'
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    const [cRes, pRes, sRes] = await Promise.all([
+    const [cRes, pRes, sRes, trRes] = await Promise.all([
       AdminApi.getCampaigns(),
-      AdminApi.getPayments({ status: statusFilter.value || undefined, actor_type: actorFilter.value || undefined }),
+      AdminApi.getPayments({
+        status: statusFilter.value || undefined,
+        actor_type: actorFilter.value || undefined,
+        from_date: fromDate.value || undefined,
+        to_date: toDate.value || undefined,
+      }),
       AdminApi.getSettings().catch(() => null),
+      adminStore.hasPermission('reports.view')
+        ? AdminApi.getTransparencyPreview({
+            from_date: fromDate.value || undefined,
+            to_date: toDate.value || undefined,
+          }).catch(() => null)
+        : Promise.resolve(null),
     ])
     campaigns.value = cRes.items
     payments.value = pRes.items
+    transparency.value = trRes
     if (campaigns.value.length && !cashForm.target_id) {
       cashForm.target_id = campaigns.value[0].id
     }
@@ -127,25 +182,22 @@ async function submitCashPayment() {
       donor_mobile: cashForm.donor_mobile || undefined,
       receipt_number: cashForm.receipt_number || undefined,
       description: cashForm.description || undefined,
+      payment_date: cashForm.payment_date || undefined,
       is_anonymous_public: cashForm.is_anonymous_public,
     })
     adminStore.toast('پرداخت نقدی با موفقیت ثبت و به موجودی پویش اضافه شد.', 'success')
     showCashForm.value = false
+    cashForm.amount_toman = 100000
     cashForm.donor_name = ''
     cashForm.donor_mobile = ''
     cashForm.receipt_number = ''
     cashForm.description = ''
+    cashForm.payment_date = ''
     cashForm.is_anonymous_public = false
     await loadAll()
   } catch (err) {
     adminStore.toast(err instanceof Error ? err.message : 'خطا در ثبت پرداخت نقدی', 'error')
   }
-}
-
-function methodLabel(m?: string) {
-  if (m === 'cash') return 'پرداخت نقدی در مسجد'
-  if (m === 'card_transfer' || m === 'card_to_card') return 'کارت به کارت'
-  return 'درگاه آنلاین'
 }
 
 function downloadExcel() {
@@ -160,7 +212,7 @@ onMounted(loadAll)
     <div class="page-head">
       <div>
         <h1 class="page-title">نذورات، پویش‌ها و مدیریت مالی</h1>
-        <p class="page-subtitle">بررسی فیش‌های کارت به کارت، ثبت دریافت نقدی در مسجد و مدیریت پویش‌های خیریه</p>
+        <p class="page-subtitle">بررسی فیش‌های کارت به کارت، ثبت دریافت نقدی در مسجد، پویش‌ها و پیش‌نمایش آمار شفافیت عمومی</p>
       </div>
       <div class="page-actions">
         <button v-if="adminStore.hasPermission('reports.export')" type="button" class="btn btn-outline btn-sm" @click="downloadExcel">
@@ -221,7 +273,15 @@ onMounted(loadAll)
           <input v-model.number="cashForm.amount_toman" type="number" min="1000" step="1000" class="input" required />
         </div>
         <div class="field">
-          <label>نام خیر (اختیاری)</label>
+          <label>تاریخ دریافت (تقویم شمسی)</label>
+          <PersianDatePicker
+            v-model="cashForm.payment_date"
+            mode="iso"
+            placeholder="امروز (یا انتخاب تاریخ شمسی)"
+          />
+        </div>
+        <div class="field">
+          <label>نام خیر (اختیاری — محرمانه در پنل)</label>
           <input v-model="cashForm.donor_name" class="input" placeholder="پیش‌فرض: خیر محترم (پرداخت حضوری)" />
         </div>
         <div class="field">
@@ -232,15 +292,15 @@ onMounted(loadAll)
           <label>شماره قبض کاغذی / مرجع</label>
           <input v-model="cashForm.receipt_number" class="input" dir="ltr" placeholder="مثلاً 1042" />
         </div>
-        <div class="field">
+        <div class="field" style="grid-column: 1 / -1">
           <label>توضیحات</label>
           <input v-model="cashForm.description" class="input" placeholder="دریافت حضوری در مسجد" />
         </div>
         <div class="cash-foot" style="grid-column: 1 / -1">
-          <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 0.85rem">
-            <input v-model="cashForm.is_anonymous_public" type="checkbox" />
-            درج به صورت «خیر گرامی (ناشناس)» در صفحه شفافیت مالی
-          </label>
+          <span class="muted text-sm" style="display: inline-flex; align-items: center; gap: 6px">
+            <ShieldCheck :size="15" style="color: var(--primary)" />
+            مشخصات فردی پرداخت‌کنندگان محرمانه است و در صفحه شفافیت مالی تنها آمار کلان نمایش داده می‌شود.
+          </span>
           <button type="submit" class="btn btn-primary">ثبت قطعی پرداخت نقدی</button>
         </div>
       </form>
@@ -292,6 +352,17 @@ onMounted(loadAll)
         <span>پویش‌های نذورات</span>
         <span class="seg-count">({{ fmt(campaigns.length) }})</span>
       </button>
+      <button
+        v-if="adminStore.hasPermission('reports.view')"
+        type="button"
+        role="tab"
+        class="seg-tab"
+        :class="{ active: activeTab === 'transparency' }"
+        @click="activeTab = 'transparency'"
+      >
+        <BarChart3 :size="15" />
+        <span>شفافیت مالی عمومی (نمودارها)</span>
+      </button>
     </div>
 
     <!-- Payments Table -->
@@ -302,14 +373,28 @@ onMounted(loadAll)
           <input v-model="paymentSearch" class="input" placeholder="جستجو بر اساس کد پیگیری، نام، موبایل یا موضوع..." />
         </div>
         <div class="toolbar-group">
-          <select v-model="statusFilter" class="select" style="width: auto; min-width: 175px" @change="loadAll">
+          <PersianDatePicker
+            v-model="fromDate"
+            mode="iso"
+            compact
+            placeholder="از تاریخ شمسی"
+            @change="loadAll"
+          />
+          <PersianDatePicker
+            v-model="toDate"
+            mode="iso"
+            compact
+            placeholder="تا تاریخ شمسی"
+            @change="loadAll"
+          />
+          <select v-model="statusFilter" class="select" style="width: auto; min-width: 165px" @change="loadAll">
             <option value="">همه وضعیت‌ها</option>
             <option value="pending_review">نیاز به بررسی فیش</option>
             <option value="paid">موفق / تاییدشده</option>
             <option value="pending">در انتظار درگاه</option>
             <option value="failed">ناموفق / ردشده</option>
           </select>
-          <select v-model="actorFilter" class="select" style="width: auto; min-width: 135px" @change="loadAll">
+          <select v-model="actorFilter" class="select" style="width: auto; min-width: 125px" @change="loadAll">
             <option value="">عضو و مهمان</option>
             <option value="user">فقط اعضا</option>
             <option value="guest">فقط مهمان</option>
@@ -320,18 +405,16 @@ onMounted(loadAll)
       <div v-if="loading" style="display: flex; flex-direction: column; gap: 10px">
         <div v-for="i in 4" :key="i" class="skeleton" style="height: 52px" />
       </div>
-
       <div v-else-if="filteredPayments.length === 0" class="empty-box">
         <Clock :size="26" class="muted" />
         <div class="empty-box-title">تراکنشی یافت نشد</div>
       </div>
-
       <div v-else class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>کد پیگیری</th>
-              <th>پرداخت‌کننده</th>
+              <th>کد پیگیری و تاریخ</th>
+              <th>پرداخت‌کننده (محرمانه)</th>
               <th>نوع / روش</th>
               <th>موضوع</th>
               <th>مبلغ</th>
@@ -342,7 +425,10 @@ onMounted(loadAll)
           </thead>
           <tbody>
             <tr v-for="p in filteredPayments" :key="p.id">
-              <td dir="ltr" class="tabular"><code>{{ p.tracking_code }}</code></td>
+              <td>
+                <code>{{ p.tracking_code }}</code>
+                <div class="muted text-sm tabular" style="margin-top: 3px">{{ formatIsoToJalaliFull(p.created_at) }}</div>
+              </td>
               <td>
                 <strong>{{ p.full_name }}</strong>
                 <div class="muted text-sm tabular" dir="ltr">{{ p.mobile }}</div>
@@ -391,7 +477,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Campaigns Table -->
-    <div v-else class="card">
+    <div v-else-if="activeTab === 'campaigns'" class="card">
       <div v-if="campaigns.length === 0" class="empty-box">
         <HeartHandshake :size="26" class="muted" />
         <div class="empty-box-title">پویشی تعریف نشده است</div>
@@ -435,6 +521,74 @@ onMounted(loadAll)
         </table>
       </div>
     </div>
+
+    <!-- Public Transparency Preview (Aggregate Only) -->
+    <div v-else class="tr-preview-stack">
+      <div class="card tr-privacy-banner">
+        <ShieldCheck :size="18" style="color: var(--primary); flex-shrink: 0" />
+        <div>
+          <strong>سیاست حریم خصوصی شفافیت مالی عمومی فعال است</strong>
+          <div class="muted text-sm">
+            در صفحه عمومی «شفافیت مالی» هیچ نام، شماره موبایل یا کد پیگیری فردی نمایش داده نمی‌شود؛ تنها آمارهای تجمیعی و نمودارهای کلان زیر منتشر می‌گردد.
+          </div>
+        </div>
+      </div>
+
+      <template v-if="transparency">
+        <div class="grid-kpis">
+          <div class="card mini-stat">
+            <span class="muted">کل منابع تاییدشده</span>
+            <strong class="tabular">{{ fmt(transparency.summary.total_paid_toman) }} تومان</strong>
+          </div>
+          <div class="card mini-stat">
+            <span class="muted">تعداد کل مشارکت‌ها</span>
+            <strong class="tabular">{{ fmt(transparency.summary.total_transactions_count) }} مورد</strong>
+          </div>
+          <div class="card mini-stat">
+            <span class="muted">میانگین هر مشارکت</span>
+            <strong class="tabular">{{ fmt(transparency.summary.average_amount_toman) }} تومان</strong>
+          </div>
+          <div class="card mini-stat">
+            <span class="muted">تحقق کل اهداف پویش‌ها</span>
+            <strong class="tabular">{{ fmt(transparency.summary.overall_goal_percent) }}٪</strong>
+          </div>
+        </div>
+
+        <div class="tr-charts-grid">
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom: 14px">توزیع شیوه پرداخت (آمار عمومی)</h3>
+            <div class="share-list">
+              <div v-for="m in transparency.by_method" :key="m.method" class="share-row">
+                <div class="share-head">
+                  <strong>{{ m.label }}</strong>
+                  <span class="tabular muted">{{ fmt(m.amount_toman) }} تومان ({{ fmt(m.share_percent) }}٪ · {{ fmt(m.count) }} مورد)</span>
+                </div>
+                <div class="share-track">
+                  <div class="share-fill" :style="{ width: `${m.share_percent}%` }" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom: 14px">روند ماهانه نذورات (شمسی)</h3>
+            <div v-if="transparency.monthly_trend.length === 0" class="muted text-sm">داده‌ای برای نمایش وجود ندارد.</div>
+            <div v-else class="tr-bar-chart">
+              <div v-for="m in transparency.monthly_trend" :key="m.month" class="tr-bar-col">
+                <span class="tr-bar-val tabular">{{ fmtShortToman(m.total_toman) }}</span>
+                <div class="tr-bar-track">
+                  <div
+                    class="tr-bar-fill"
+                    :style="{ height: `${Math.max(10, Math.round((m.total_toman / maxMonthlyTotal) * 100))}%` }"
+                  />
+                </div>
+                <span class="tr-bar-lbl">{{ formatIsoMonthToJalali(m.month) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
   </AdminLayout>
 </template>
 
@@ -447,8 +601,12 @@ onMounted(loadAll)
 }
 
 .mini-stat strong {
-  font-size: 1.35rem;
+  font-size: 1.28rem;
   font-weight: 800;
+}
+
+.form-panel {
+  margin-bottom: 20px;
 }
 
 .cash-foot {
@@ -458,6 +616,108 @@ onMounted(loadAll)
   flex-wrap: wrap;
   gap: 12px;
   padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border);
+}
+
+.tr-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tr-privacy-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.tr-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.share-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  margin-bottom: 6px;
+}
+
+.share-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-2);
+  overflow: hidden;
+}
+
+.share-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.tr-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 170px;
+  padding-top: 8px;
+  overflow-x: auto;
+}
+
+.tr-bar-col {
+  flex: 1;
+  min-width: 58px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.tr-bar-val {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.tr-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 30px;
+  border-radius: 7px;
+  background: var(--bg-surface-2);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.tr-bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, var(--primary), var(--accent));
+  border-radius: 7px 7px 0 0;
+}
+
+.tr-bar-lbl {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .tr-charts-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

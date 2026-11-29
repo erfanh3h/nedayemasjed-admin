@@ -152,7 +152,7 @@ export interface SiteSettings {
 export interface CustomFieldSchema {
   name: string
   label: string
-  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
+  field_type: 'text' | 'number' | 'date' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
   required: boolean
   options: string[]
   placeholder: string
@@ -431,4 +431,61 @@ export interface AuditLogItem {
   entity_type: string
   entity_id: string
   created_at: string
+}
+
+export interface PublicTransparencyReport {
+  summary: {
+    total_paid_toman: number
+    donations_total_toman: number
+    events_total_toman: number
+    total_transactions_count: number
+    donations_count: number
+    events_count: number
+    average_amount_toman: number
+    active_campaigns_count: number
+    total_campaigns_goal_toman: number
+    total_campaigns_collected_toman: number
+    overall_goal_percent: number
+  }
+  monthly_trend: Array<{
+    month: string
+    donations_toman: number
+    events_toman: number
+    total_toman: number
+    count: number
+  }>
+  by_method: Array<{
+    method: 'gateway' | 'card_transfer' | 'cash'
+    label: string
+    amount_toman: number
+    count: number
+    share_percent: number
+  }>
+  by_purpose: Array<{
+    purpose: 'donation' | 'event'
+    label: string
+    amount_toman: number
+    count: number
+    share_percent: number
+  }>
+  amount_distribution: Array<{
+    key: string
+    label: string
+    count: number
+    total_toman: number
+    share_percent: number
+  }>
+  campaigns: Array<{
+    id: string
+    slug: string
+    title: string
+    category: string
+    goal_amount_toman: number
+    collected_amount_toman: number
+    progress_percent: number
+    contributions_count: number
+    is_active: boolean
+  }>
+  privacy_policy: string
+  updated_at: string
 }

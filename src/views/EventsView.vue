@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Calendar, Download, Edit3, Lock, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
+import { Calendar, Download, Edit3, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { CustomFieldSchema, EventItem, EventRegistrationItem } from '../types'
@@ -22,7 +23,8 @@ const form = reactive({
   description: '',
   category: 'ceremony' as EventItem['category'],
   location: 'شبستان اصلی مسجد',
-  start_at: 'پنج‌شنبه ساعت ۲۰:۰۰',
+  start_at: '',
+  end_at: '',
   capacity: 100,
   requires_auth: false,
   is_paid: false,
@@ -73,6 +75,7 @@ function resetForm() {
   form.category = 'ceremony'
   form.location = 'شبستان اصلی مسجد'
   form.start_at = ''
+  form.end_at = ''
   form.capacity = 100
   form.requires_auth = false
   form.is_paid = false
@@ -93,6 +96,7 @@ function editEvent(evt: EventItem) {
   form.category = evt.category
   form.location = evt.location
   form.start_at = evt.start_at
+  form.end_at = evt.end_at || ''
   form.capacity = evt.capacity
   form.requires_auth = evt.requires_auth
   form.is_paid = evt.is_paid
@@ -212,7 +216,25 @@ onMounted(loadEvents)
             <option value="camp">اردو</option>
           </select>
         </div>
-        <div class="field"><label>زمان برگزاری *</label><input v-model="form.start_at" class="input" required /></div>
+        <div class="field">
+          <label>زمان برگزاری (تقویم شمسی) *</label>
+          <PersianDatePicker
+            v-model="form.start_at"
+            enable-time
+            allow-manual-text
+            required
+            placeholder="انتخاب تاریخ و ساعت شمسی..."
+          />
+        </div>
+        <div class="field">
+          <label>زمان پایان (اختیاری)</label>
+          <PersianDatePicker
+            v-model="form.end_at"
+            enable-time
+            allow-manual-text
+            placeholder="انتخاب تاریخ و ساعت پایان..."
+          />
+        </div>
         <div class="field"><label>مکان</label><input v-model="form.location" class="input" /></div>
         <div class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="form.capacity" type="number" min="0" class="input" /></div>
         <div class="field"><label>عنوان دکمه اقدام</label><input v-model="form.action_label" class="input" /></div>
@@ -232,7 +254,7 @@ onMounted(loadEvents)
           <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده</strong> (مهمان اجازه ثبت‌نام ندارد)</label>
           <label><input v-model="form.is_paid" type="checkbox" /> رویداد دارای شهریه است</label>
           <label><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
-          <label><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر اصلی سایت</label>
+          <label><input v-model="form.show_in_header" type="checkbox" /> <strong>سنجاق به نوار بالای هدر</strong> (نمایش در کنار بسیج و نوجوانان)</label>
         </div>
 
         <div v-if="form.is_paid" class="field">
@@ -257,6 +279,7 @@ onMounted(loadEvents)
             <select v-model="cf.field_type" class="select">
               <option value="text">متنی</option>
               <option value="number">عددی</option>
+              <option value="date">تاریخ شمسی (تقویم)</option>
               <option value="select">لیست انتخابی</option>
               <option value="checkbox">تیک تایید</option>
               <option value="textarea">متن چندخطی</option>
@@ -326,7 +349,10 @@ onMounted(loadEvents)
           <tbody>
             <tr v-for="evt in filteredEvents" :key="evt.id">
               <td>
-                <strong>{{ evt.title }}</strong>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+                  <strong>{{ evt.title }}</strong>
+                  <span v-if="evt.show_in_header" class="badge badge-accent"><Pin :size="11" /> سنجاق در هدر</span>
+                </div>
                 <div class="muted text-sm">{{ evt.location }}</div>
               </td>
               <td>
