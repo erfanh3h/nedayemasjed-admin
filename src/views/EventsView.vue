@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Calendar, Download, Edit3, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -246,7 +247,14 @@ onMounted(loadEvents)
             <option value="closed">تکمیل / بسته</option>
           </select>
         </div>
-        <div class="field"><label>تصویر کاور (لینک رسانه)</label><input v-model="form.cover_image_url" class="input" dir="ltr" placeholder="/media/..." /></div>
+        <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="form.cover_image_url"
+            category="events"
+            :title="form.title"
+            label="تصویر شاخص رویداد (آپلود مستقیم یا لینک)"
+          />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات کامل</label><textarea v-model="form.description" class="textarea" rows="3" /></div>
 

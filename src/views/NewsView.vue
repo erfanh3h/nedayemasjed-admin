@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Edit3, Eye, Newspaper, Pin, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CoverImageUploader from '../components/CoverImageUploader.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { PostItem } from '../types'
@@ -164,9 +165,13 @@ onMounted(loadPosts)
             <option value="eitaa">بازنشر ایتا</option>
           </select>
         </div>
-        <div class="field">
-          <label>لینک تصویر کاور</label>
-          <input v-model="form.cover_image_url" class="input" dir="ltr" placeholder="/media/..." />
+        <div class="field" style="grid-column: 1 / -1">
+          <CoverImageUploader
+            v-model="form.cover_image_url"
+            category="news"
+            :title="form.title"
+            label="تصویر شاخص خبر (آپلود مستقیم یا لینک)"
+          />
         </div>
         <div class="field">
           <label>لینک پیام ایتا (اختیاری)</label>

@@ -206,6 +206,14 @@ export class AdminApi {
   static uploadMedia(formData: FormData): Promise<MediaItem> {
     return this.request('/api/admin/media/upload', { method: 'POST', body: formData })
   }
+
+  static uploadCoverImage(file: File, category = 'covers', title = ''): Promise<MediaItem> {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('category', category)
+    if (title) fd.append('title', title)
+    return this.request('/api/admin/upload-cover', { method: 'POST', body: fd })
+  }
   static deleteMedia(id: string): Promise<void> {
     return this.request(`/api/admin/media/${id}`, { method: 'DELETE' })
   }
