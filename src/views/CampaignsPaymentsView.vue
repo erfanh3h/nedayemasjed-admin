@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { Check, Download, Plus, Trash2, X } from 'lucide-vue-next'
+import { Banknote, Check, Download, Plus, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -10,8 +10,19 @@ const campaigns = ref<CampaignItem[]>([])
 const categories = ref<CampaignCategoryItem[]>([])
 const payments = ref<PaymentItem[]>([])
 const showForm = ref(false)
+const showCashForm = ref(false)
 const statusFilter = ref('')
 const actorFilter = ref('')
+
+const cashForm = reactive({
+  target_id: '',
+  amount_toman: 100000,
+  donor_name: '',
+  donor_mobile: '',
+  receipt_number: '',
+  description: '',
+  is_anonymous_public: false,
+})
 
 const form = reactive({
   title: '',
@@ -36,6 +47,9 @@ async function loadAll() {
   ])
   campaigns.value = cRes.items
   payments.value = pRes.items
+  if (campaigns.value.length && !cashForm.target_id) {
+    cashForm.target_id = campaigns.value[0].id
+  }
   if (sRes?.campaign_categories?.length) {
     categories.value = sRes.campaign_categories
     if (!categories.value.some((c) => c.label === form.category)) {
@@ -66,6 +80,41 @@ async function reviewPayment(id: string, decision: 'approve' | 'reject') {
   await loadAll()
 }
 
+async function submitCashPayment() {
+  if (!cashForm.target_id) {
+    adminStore.toast('لطفاً پویش یا صندوق مقصد را انتخاب کنید.', 'error')
+    return
+  }
+  try {
+    await AdminApi.recordCashPayment({
+      purpose: 'donation',
+      target_id: cashForm.target_id,
+      amount_toman: Number(cashForm.amount_toman),
+      donor_name: cashForm.donor_name || undefined,
+      donor_mobile: cashForm.donor_mobile || undefined,
+      receipt_number: cashForm.receipt_number || undefined,
+      description: cashForm.description || undefined,
+      is_anonymous_public: cashForm.is_anonymous_public,
+    })
+    adminStore.toast('پرداخت نقدی با موفقیت ثبت و به موجودی پویش اضافه شد.', 'success')
+    showCashForm.value = false
+    cashForm.donor_name = ''
+    cashForm.donor_mobile = ''
+    cashForm.receipt_number = ''
+    cashForm.description = ''
+    cashForm.is_anonymous_public = false
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ثبت پرداخت نقدی', 'error')
+  }
+}
+
+function methodLabel(m?: string) {
+  if (m === 'cash') return 'پرداخت نقدی در مسجد'
+  if (m === 'card_transfer' || m === 'card_to_card') return 'کارت به کارت'
+  return 'درگاه آنلاین'
+}
+
 function downloadExcel() {
   AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.xlsx', 'nedayemasjed-payments.xlsx')
 }
@@ -77,10 +126,32 @@ onMounted(loadAll)
   <AdminLayout>
     <div class="page-head">
       <h1 style="margin: 0">پویش‌های نذورات، فیش‌های کارت به کارت و تراکنش‌ها</h1>
-      <div style="display: flex; gap: 8px">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-outline" @click="downloadExcel"><Download :size="16" /> خروجی اکسل (.xlsx)</button>
+        <button v-if="adminStore.hasPermission('payments.view')" class="btn btn-primary" @click="showCashForm = !showCashForm"><Banknote :size="16" /> ثبت پرداخت نقدی در مسجد</button>
         <button v-if="adminStore.hasPermission('campaigns.manage')" class="btn btn-accent" @click="showForm = !showForm"><Plus :size="16" /> پویش جدید</button>
       </div>
+    </div>
+
+    <div v-if="showCashForm" class="card" style="margin-bottom: 20px; border: 1px solid var(--primary)">
+      <h3 style="margin-top: 0">ثبت دریافت وجه نقدی حضوری (صندوق / نذورات در مسجد)</h3>
+      <form class="grid-2" @submit.prevent="submitCashPayment">
+        <div class="field">
+          <label>پویش یا صندوق مقصد *</label>
+          <select v-model="cashForm.target_id" class="select" required>
+            <option v-for="c in campaigns" :key="c.id" :value="c.id">{{ c.title }}</option>
+          </select>
+        </div>
+        <div class="field"><label>مبلغ دریافتی (تومان) *</label><input v-model.number="cashForm.amount_toman" type="number" min="1000" step="1000" class="input" required /></div>
+        <div class="field"><label>نام خیر (اختیاری)</label><input v-model="cashForm.donor_name" class="input" placeholder="پیش‌فرض: خیر محترم (پرداخت حضوری)" /></div>
+        <div class="field"><label>شماره موبایل خیر (اختیاری)</label><input v-model="cashForm.donor_mobile" class="input" dir="ltr" placeholder="09..." /></div>
+        <div class="field"><label>شماره قبض کاغذی / مرجع (اختیاری)</label><input v-model="cashForm.receipt_number" class="input" dir="ltr" placeholder="مثلاً 1042" /></div>
+        <div class="field"><label>توضیحات (اختیاری)</label><input v-model="cashForm.description" class="input" placeholder="دریافت حضوری در مسجد" /></div>
+        <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
+          <label style="display: flex; align-items: center; gap: 6px"><input v-model="cashForm.is_anonymous_public" type="checkbox" /> درج به صورت «خیر گرامی (ناشناس)» در صفحه شفافیت مالی</label>
+          <button type="submit" class="btn btn-primary">ثبت قطعی پرداخت نقدی</button>
+        </div>
+      </form>
     </div>
 
     <div v-if="showForm" class="card" style="margin-bottom: 20px">
@@ -149,7 +220,7 @@ onMounted(loadAll)
               <td>{{ p.full_name }}<div class="muted" dir="ltr">{{ p.mobile }}</div></td>
               <td>
                 <span class="badge">{{ p.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span>
-                <div class="muted">{{ p.payment_method === 'card_transfer' ? 'کارت به کارت' : 'درگاه' }}</div>
+                <div class="muted">{{ methodLabel(p.payment_method) }}</div>
               </td>
               <td>{{ p.target_title }}</td>
               <td>{{ fmt(p.amount_toman) }} تومان</td>

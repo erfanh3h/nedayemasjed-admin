@@ -170,6 +170,21 @@ export class AdminApi {
       body: JSON.stringify({ decision, admin_note }),
     })
   }
+  static recordCashPayment(body: {
+    purpose?: 'donation' | 'event'
+    target_id: string
+    amount_toman: number
+    donor_name?: string
+    donor_mobile?: string
+    receipt_number?: string
+    description?: string
+    is_anonymous_public?: boolean
+  }): Promise<PaymentItem> {
+    return this.request('/api/admin/payments/cash', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
 
   // Media
   static getMedia(): Promise<{ items: MediaItem[] }> {
