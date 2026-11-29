@@ -254,6 +254,9 @@ export class AdminApi {
   static toggleUserActive(id: string): Promise<{ id: string; is_active: boolean }> {
     return this.request(`/api/admin/users/${id}/toggle-active`, { method: 'PATCH' })
   }
+  static sendUserMessage(body: { user_id: string; subject: string; message: string }): Promise<{ sent_count: number }> {
+    return this.request('/api/admin/users/message', { method: 'POST', body: JSON.stringify(body) })
+  }
   static updateUserAffiliation(
     id: string,
     body: { is_youth_member?: boolean; is_basij_member?: boolean; youth_track?: string; basij_unit?: string },

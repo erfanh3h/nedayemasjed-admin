@@ -6,6 +6,7 @@ import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { AdminRole, AdminUser, AuditLogItem, BackupSnapshotItem, PermissionMeta, RoleDefinition } from '../types'
+import { formatIsoToJalaliFull } from '../utils/jalali'
 
 const admins = ref<AdminUser[]>([])
 const roles = ref<RoleDefinition[]>([])
@@ -54,6 +55,59 @@ watch(
     }
   },
 )
+
+function permLabel(key: string) {
+  if (key === '*') return 'همه دسترسی‌ها'
+  return allPermissions.value.find((p) => p.key === key)?.label || key
+}
+
+const actionLabels: Record<string, string> = {
+  update_settings: 'ویرایش تنظیمات سایت',
+  create_post: 'انتشار خبر جدید',
+  update_post: 'ویرایش خبر',
+  delete_post: 'حذف خبر',
+  create_event: 'ایجاد رویداد',
+  update_event: 'ویرایش رویداد',
+  delete_event: 'حذف رویداد',
+  upload_cover: 'بارگذاری تصویر شاخص',
+  upload_file: 'بارگذاری فایل فرم',
+  upload_media: 'بارگذاری رسانه',
+  update_media: 'ویرایش رسانه',
+  delete_media: 'حذف رسانه',
+  create_backup: 'ساخت نسخه پشتیبان',
+  restore_backup: 'بازیابی نسخه پشتیبان',
+  delete_backup: 'حذف نسخه پشتیبان',
+  create_admin: 'ایجاد مدیر جدید',
+  update_admin: 'ویرایش دسترسی مدیر',
+  update_user_affiliation: 'تغییر عضویت تشکلی کاربر',
+  toggle_user_active: 'تغییر وضعیت حساب کاربر',
+  send_user_message: 'ارسال پیام به کاربر',
+  update_submission: 'رسیدگی به پیام',
+  verify_payment: 'بررسی پرداخت',
+  record_cash_payment: 'ثبت پرداخت نقدی',
+}
+
+const entityLabels: Record<string, string> = {
+  settings: 'تنظیمات',
+  post: 'خبر',
+  event: 'رویداد',
+  media: 'رسانه',
+  backup: 'پشتیبان',
+  admin: 'مدیر',
+  user: 'کاربر',
+  submission: 'پیام',
+  payment: 'پرداخت',
+  campaign: 'پویش',
+  figure: 'مسئول مسجد',
+}
+
+function actionLabel(a: string) {
+  return actionLabels[a] || a
+}
+
+function entityLabel(e: string) {
+  return entityLabels[e] || e
+}
 
 async function loadSystem() {
   const roleRes = await AdminApi.getRoles()
@@ -255,10 +309,10 @@ onMounted(loadSystem)
       </div>
       <div class="page-actions" style="display: flex; gap: 8px; flex-wrap: wrap">
         <button v-if="adminStore.hasPermission('system.backup')" type="button" class="btn btn-outline btn-sm" @click="downloadBackup">
-          <Download :size="15" /> دانلود فوری JSON
+          <Download :size="15" /> دانلود فایل داده
         </button>
         <button v-if="adminStore.hasPermission('system.backup')" type="button" class="btn btn-accent btn-sm" @click="downloadZipBackup">
-          <Archive :size="15" /> دانلود فوری کامل (ZIP + رسانه)
+          <Archive :size="15" /> دانلود بسته کامل با رسانه
         </button>
       </div>
     </div>
@@ -274,7 +328,7 @@ onMounted(loadSystem)
         <Archive :size="15" /><span>پشتیبان‌گیری و بازیابی ({{ backups.length }})</span>
       </button>
       <button v-if="adminStore.hasPermission('system.backup')" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'logs' }" @click="activeTab = 'logs'">
-        <History :size="15" /><span>گزارش وقایع (Audit)</span>
+        <History :size="15" /><span>گزارش وقایع مدیران</span>
       </button>
       <button type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'security' }" @click="activeTab = 'security'">
         <KeyRound :size="15" /><span>تغییر رمز عبور من</span>
@@ -381,8 +435,8 @@ onMounted(loadSystem)
           </div>
           <p class="muted text-sm" style="margin: 8px 0 12px">{{ r.description }}</p>
           <div class="perm-chips">
-            <span v-for="p in r.permissions" :key="p" class="badge badge-blue" dir="ltr">
-              {{ p === '*' ? 'ALL (*)' : p }}
+            <span v-for="p in r.permissions" :key="p" class="badge badge-blue">
+              {{ permLabel(p) }}
             </span>
           </div>
         </div>
@@ -402,17 +456,17 @@ onMounted(loadSystem)
           <div style="display: flex; flex-direction: column; gap: 14px">
             <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem">
               <input v-model="backupIncludeMedia" type="checkbox" />
-              <span>بسته‌بندی همراه با فایل‌های رسانه (فرمت ZIP شامل پوشه <code>media/</code>)</span>
+              <span>بسته‌بندی همراه با فایل‌های رسانه (بسته کامل فشرده)</span>
             </label>
             <div style="display: flex; gap: 10px; flex-wrap: wrap">
               <button type="button" class="btn btn-primary" :disabled="backupBusy" @click="createServerBackup">
                 <Archive :size="15" /> {{ backupBusy ? 'در حال ساخت بکاپ...' : 'ساخت و ذخیره بکاپ جدید' }}
               </button>
               <button type="button" class="btn btn-outline" @click="downloadBackup">
-                <Download :size="15" /> دانلود مستقیم JSON
+                <Download :size="15" /> دانلود فایل داده
               </button>
               <button type="button" class="btn btn-outline" @click="downloadZipBackup">
-                <Download :size="15" /> دانلود مستقیم ZIP
+                <Download :size="15" /> دانلود بسته کامل با رسانه
               </button>
             </div>
           </div>
@@ -422,19 +476,19 @@ onMounted(loadSystem)
           <div class="card-header">
             <div>
               <h2 class="card-title"><HardDriveUpload :size="17" /> بازیابی از فایل بکاپ</h2>
-              <p class="card-desc">بارگذاری فایل بکاپ <code>.json</code> یا <code>.zip</code> برای بازیابی کل سایت</p>
+              <p class="card-desc">بارگذاری فایل پشتیبان برای بازیابی کامل داده‌ها و رسانه‌های سایت</p>
             </div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 12px">
             <div class="field">
               <label>حالت بازیابی</label>
               <select v-model="restoreMode" class="select">
-                <option value="replace">جایگزینی کامل داده‌ها (Replace — حساب مدیران حفظ می‌شود)</option>
-                <option value="merge">ادغام بدون حذف رکوردهای فعلی (Merge / Upsert)</option>
+                <option value="replace">جایگزینی کامل داده‌ها (حساب مدیران حفظ می‌شود)</option>
+                <option value="merge">ادغام بدون حذف رکوردهای فعلی</option>
               </select>
             </div>
             <div class="field">
-              <label>انتخاب فایل (.json یا .zip)</label>
+              <label>انتخاب فایل پشتیبان</label>
               <input ref="restoreFileInput" type="file" accept=".json,.zip" class="input" />
             </div>
             <div>
@@ -468,12 +522,12 @@ onMounted(loadSystem)
             <tbody>
               <tr v-for="b in backups" :key="b.filename">
                 <td dir="ltr"><code>{{ b.filename }}</code></td>
-                <td><span class="badge" :class="b.format === 'zip' ? 'badge-blue' : 'badge-neutral'">{{ b.format.toUpperCase() }}</span></td>
+                <td><span class="badge" :class="b.format === 'zip' ? 'badge-blue' : 'badge-neutral'">{{ b.format === 'zip' ? 'بسته کامل + رسانه' : 'فایل داده' }}</span></td>
                 <td class="tabular">{{ formatSize(b.size_bytes) }}</td>
                 <td class="tabular">
                   {{ b.collections_count ?? '—' }} بخش / {{ b.total_records ?? '—' }} رکورد
                 </td>
-                <td dir="ltr" class="tabular">{{ b.created_at }}</td>
+                <td class="tabular">{{ formatIsoToJalaliFull(b.created_at) }}</td>
                 <td>
                   <div style="display: flex; gap: 6px; flex-wrap: wrap">
                     <button type="button" class="btn btn-outline btn-sm" @click="downloadSavedSnapshot(b.filename)">
@@ -502,7 +556,7 @@ onMounted(loadSystem)
     <!-- Tab 4: Audit Logs -->
     <div v-else-if="activeTab === 'logs' && adminStore.hasPermission('system.backup')" class="card">
       <div class="card-header">
-        <h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران (Audit Logs)</h2>
+        <h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران</h2>
         <PersianDatePicker
           v-model:from-value="logFromDate"
           v-model:to-value="logToDate"
@@ -519,9 +573,9 @@ onMounted(loadSystem)
           <tbody>
             <tr v-for="l in logs" :key="l.id">
               <td><strong>{{ l.admin_username }}</strong></td>
-              <td><span class="badge badge-neutral" dir="ltr">{{ l.action }}</span></td>
-              <td dir="ltr" class="tabular">{{ l.entity_type }} ({{ l.entity_id }})</td>
-              <td dir="ltr" class="tabular">{{ l.created_at }}</td>
+              <td><span class="badge badge-neutral">{{ actionLabel(l.action) }}</span></td>
+              <td class="tabular">{{ entityLabel(l.entity_type) }}</td>
+              <td class="tabular">{{ formatIsoToJalaliFull(l.created_at) }}</td>
             </tr>
             <tr v-if="!logs.length"><td colspan="4" class="muted" style="text-align: center; padding: 24px">گزارشی ثبت نشده است.</td></tr>
           </tbody>

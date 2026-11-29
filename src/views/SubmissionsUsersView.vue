@@ -28,6 +28,17 @@ const faqForm = reactive({
   is_featured: false,
 })
 
+function subTypeLabel(t: string) {
+  const map: Record<string, string> = {
+    contact: 'تماس با ما',
+    prayer: 'درخواست دعا',
+    volunteer: 'داوطلبی و خادمی',
+    suggestion: 'پیشنهاد و انتقاد',
+    admin_message: 'پیام مدیریت به کاربر',
+  }
+  return map[t] || t
+}
+
 function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
 }
@@ -196,7 +207,7 @@ onMounted(loadAll)
           <tbody>
             <tr v-for="s in filteredSubmissions" :key="s.id">
               <td dir="ltr" class="tabular"><code>{{ s.tracking_code }}</code></td>
-              <td><span class="badge badge-neutral">{{ s.type }}</span></td>
+              <td><span class="badge badge-neutral">{{ subTypeLabel(s.type) }}</span></td>
               <td>
                 <strong>{{ s.full_name }}</strong>
                 <div class="muted text-sm">{{ s.actor_type === 'user' ? 'کاربر عضو' : 'مهمان' }}</div>

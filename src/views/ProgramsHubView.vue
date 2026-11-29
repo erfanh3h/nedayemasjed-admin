@@ -45,6 +45,8 @@ function defaultTabForSection(): TabKey {
 
 const activeTab = ref<TabKey>(defaultTabForSection())
 
+const loading = ref(false)
+
 watch(
   () => props.section,
   () => {
@@ -52,6 +54,17 @@ watch(
     showYouthForm.value = false
     showBasijForm.value = false
     showHubEventForm.value = false
+    loadAll()
+  },
+)
+
+watch(
+  () => adminStore.admin?.id,
+  (id) => {
+    if (id) {
+      activeTab.value = defaultTabForSection()
+      loadAll()
+    }
   },
 )
 
@@ -126,14 +139,21 @@ function fmt(n: number) {
 }
 
 async function loadAll() {
-  const tasks: Promise<unknown>[] = []
-  if (canYouth.value) tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
-  if (canBasij.value) tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
-  if (adminStore.hasAnyPermission(['events.manage', 'registrations.manage'])) {
-    tasks.push(AdminApi.getEvents().then((r) => (allEvents.value = r.items)))
+  loading.value = true
+  try {
+    const tasks: Promise<unknown>[] = []
+    if (canYouth.value) tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
+    if (canBasij.value) tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
+    if (adminStore.hasAnyPermission(['events.manage', 'registrations.manage'])) {
+      tasks.push(AdminApi.getEvents().then((r) => (allEvents.value = r.items)))
+    }
+    if (canEnrollments.value) tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
+    await Promise.all(tasks)
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در بارگذاری اطلاعات', 'error')
+  } finally {
+    loading.value = false
   }
-  if (canEnrollments.value) tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
-  await Promise.all(tasks)
 }
 
 function resetYouth() {
@@ -300,7 +320,8 @@ async function deleteHubEvent(id: string) {
 }
 
 function downloadEnrollmentsExcel() {
-  AdminApi.downloadAuthenticatedFile('/api/admin/programs/enrollments.xlsx', 'program-enrollments.xlsx')
+  const suffix = props.section === 'youth' || props.section === 'basij' ? `?kind=${props.section}` : ''
+  AdminApi.downloadAuthenticatedFile(`/api/admin/programs/enrollments.xlsx${suffix}`, 'program-enrollments.xlsx')
 }
 
 onMounted(loadAll)

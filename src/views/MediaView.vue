@@ -126,7 +126,7 @@ onMounted(loadMedia)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 class="page-title">کتابخانه رسانه سرور</h1>
+        <h1 class="page-title">رسانه</h1>
         <p class="page-subtitle">آپلود و مدیریت مستقیم تصاویر، صوت سخنرانی‌ها، ویدئو و اسناد روی سرور اصلی</p>
       </div>
       <span class="muted tabular">{{ fmt(mediaList.length) }} فایل ذخیره شده</span>

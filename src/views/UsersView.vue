@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Search, UserCheck, Users } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { MessageSquare, Search, Send, UserCheck, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -11,6 +11,39 @@ const users = ref<PublicUserItem[]>([])
 const loading = ref(true)
 const userAffiliationFilter = ref('')
 const searchQuery = ref('')
+
+const msgBoxOpen = ref(false)
+const msgSending = ref(false)
+const msgTarget = reactive<{ id: string; label: string }>({ id: 'all', label: 'همه کاربران فعال' })
+const msgForm = reactive({ subject: '', message: '' })
+
+function openMessageComposer(targetId: string, label: string) {
+  msgTarget.id = targetId
+  msgTarget.label = label
+  msgForm.subject = ''
+  msgForm.message = ''
+  msgBoxOpen.value = true
+}
+
+async function sendDirectMessage() {
+  if (msgSending.value) return
+  msgSending.value = true
+  try {
+    const res = await AdminApi.sendUserMessage({
+      user_id: msgTarget.id,
+      subject: msgForm.subject,
+      message: msgForm.message,
+    })
+    adminStore.toast(`پیام با موفقیت برای ${fmt(res.sent_count)} کاربر ارسال شد.`, 'success')
+    msgBoxOpen.value = false
+    msgForm.subject = ''
+    msgForm.message = ''
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ارسال پیام', 'error')
+  } finally {
+    msgSending.value = false
+  }
+}
 
 function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
@@ -60,8 +93,41 @@ onMounted(loadUsers)
     <div class="page-head">
       <div>
         <h1 class="page-title">کاربران ثبت‌نام‌شده</h1>
-        <p class="page-subtitle">مدیریت اعضای وب‌سایت، عضویت‌های نوجوانان و بسیج، و وضعیت دسترسی حساب‌ها (ورود با کد پیامکی)</p>
+        <p class="page-subtitle">مدیریت اعضای وب‌سایت، عضویت‌های نوجوانان و بسیج، ارسال پیام و وضعیت دسترسی حساب‌ها</p>
       </div>
+      <div class="page-actions">
+        <button type="button" class="btn btn-accent btn-sm" @click="openMessageComposer('all', 'همه کاربران فعال')">
+          <MessageSquare :size="15" /> ارسال پیام به همه اعضا
+        </button>
+      </div>
+    </div>
+
+    <div v-if="msgBoxOpen" class="card form-panel">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title"><Send :size="16" /> ارسال پیام به: {{ msgTarget.label }}</h2>
+          <p class="card-desc">این پیام مستقیماً در بخش «پیام‌ها» در پروفایل کاربری گیرنده نمایش داده می‌شود</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" @click="msgBoxOpen = false">
+          <X :size="15" /> بستن
+        </button>
+      </div>
+      <form class="form-grid" @submit.prevent="sendDirectMessage">
+        <div class="field" style="grid-column: 1 / -1">
+          <label>عنوان / موضوع پیام *</label>
+          <input v-model="msgForm.subject" class="input" required placeholder="مثلاً: اطلاعیه جلسه ویژه اعضا..." />
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <label>متن پیام *</label>
+          <textarea v-model="msgForm.message" class="textarea" rows="3" required placeholder="متن کامل پیام خود را بنویسید..." />
+        </div>
+        <div style="grid-column: 1 / -1; display: flex; gap: 10px">
+          <button type="submit" class="btn btn-primary" :disabled="msgSending">
+            <Send :size="14" /> {{ msgSending ? 'در حال ارسال...' : 'ارسال پیام' }}
+          </button>
+          <button type="button" class="btn btn-outline" @click="msgBoxOpen = false">انصراف</button>
+        </div>
+      </form>
     </div>
 
     <div class="grid-kpis" style="margin-bottom: 20px">
@@ -159,9 +225,18 @@ onMounted(loadUsers)
                 </span>
               </td>
               <td>
-                <button type="button" class="btn btn-outline btn-sm" @click="toggleUser(u.id)">
-                  {{ u.is_active ? 'مسدودسازی' : 'فعالسازی' }}
-                </button>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                  <button
+                    type="button"
+                    class="btn btn-accent btn-sm"
+                    @click="openMessageComposer(u.id, `${u.full_name} (${u.mobile})`)"
+                  >
+                    <MessageSquare :size="13" /> ارسال پیام
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" @click="toggleUser(u.id)">
+                    {{ u.is_active ? 'مسدودسازی' : 'فعالسازی' }}
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>

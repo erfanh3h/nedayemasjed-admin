@@ -55,7 +55,7 @@ const navGroupsRaw: NavGroup[] = [
       { to: '/youth', label: 'کانون نوجوانان', icon: Sparkles, perms: ['youth.manage', 'events.manage', 'registrations.manage'] },
       { to: '/basij', label: 'پایگاه بسیج', icon: Shield, perms: ['basij.manage', 'events.manage', 'registrations.manage'] },
       { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
-      { to: '/media', label: 'کتابخانه رسانه', icon: Image, perms: ['media.manage'] },
+      { to: '/media', label: 'رسانه', icon: Image, perms: ['media.manage'] },
     ],
   },
   {
