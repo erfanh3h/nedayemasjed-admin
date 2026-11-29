@@ -43,6 +43,11 @@ const categoryLabels: Record<string, string> = {
   cultural: 'فرهنگی',
   speech: 'سخنرانی',
   eitaa: 'بازنشر ایتا',
+  quran: 'قرآنی و معارف',
+  youth: 'نوجوانان',
+  basij: 'بسیج',
+  charity: 'خیریه و مواسات',
+  report: 'گزارش تصویری',
 }
 
 function catLabel(cat: string) {
@@ -227,11 +232,7 @@ onMounted(loadPosts)
         <div class="field">
           <label>دسته‌بندی</label>
           <select v-model="form.category" class="select">
-            <option value="news">اخبار</option>
-            <option value="announcement">اطلاعیه</option>
-            <option value="cultural">فرهنگی</option>
-            <option value="speech">سخنرانی</option>
-            <option value="eitaa">بازنشر ایتا</option>
+            <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
         <div class="field" style="grid-column: 1 / -1">
@@ -304,11 +305,7 @@ onMounted(loadPosts)
           />
           <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه دسته‌ها</option>
-            <option value="news">اخبار</option>
-            <option value="announcement">اطلاعیه</option>
-            <option value="cultural">فرهنگی</option>
-            <option value="speech">سخنرانی</option>
-            <option value="eitaa">بازنشر ایتا</option>
+            <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
           </select>
           <select v-model="statusFilter" class="select" style="width: auto; min-width: 135px">
             <option value="">همه وضعیت‌ها</option>

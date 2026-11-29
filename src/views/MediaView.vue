@@ -15,11 +15,30 @@ const isPublic = ref(true)
 const uploading = ref(false)
 const searchQuery = ref('')
 const typeFilter = ref('')
+const categoryFilter = ref('')
+
+const mediaCategoryLabels: Record<string, string> = {
+  gallery: 'گالری تصاویر',
+  speech: 'سخنرانی و صوت',
+  quran: 'تلاوت و قرآنی',
+  maddahi: 'مداحی و روضه',
+  banner: 'بنر و پوستر',
+  document: 'سند و جزوه',
+  youth: 'نوجوانان',
+  basij: 'بسیج',
+  video_report: 'گزارش ویدئویی',
+  general: 'عمومی',
+}
+
+function catLabel(c: string) {
+  return mediaCategoryLabels[c] || c || 'عمومی'
+}
 
 const filteredMedia = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return mediaList.value.filter((m) => {
     if (typeFilter.value && m.media_type !== typeFilter.value) return false
+    if (categoryFilter.value && m.category !== categoryFilter.value) return false
     if (!q) return true
     return (m.title || '').toLowerCase().includes(q) || m.url.toLowerCase().includes(q)
   })
@@ -117,10 +136,7 @@ onMounted(loadMedia)
         <div class="field">
           <label>دسته‌بندی</label>
           <select v-model="category" class="select">
-            <option value="gallery">گالری</option>
-            <option value="speech">سخنرانی</option>
-            <option value="banner">بنر / کاور</option>
-            <option value="document">سند / جزوه</option>
+            <option v-for="(label, key) in mediaCategoryLabels" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
         <div class="upload-submit">
@@ -142,6 +158,10 @@ onMounted(loadMedia)
           <input v-model="searchQuery" class="input" placeholder="جستجو در نام یا آدرس فایل..." />
         </div>
         <div class="toolbar-group">
+          <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
+            <option value="">همه دسته‌ها</option>
+            <option v-for="(label, key) in mediaCategoryLabels" :key="key" :value="key">{{ label }}</option>
+          </select>
           <select v-model="typeFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه فرمت‌ها</option>
             <option value="image">تصاویر</option>
@@ -174,6 +194,10 @@ onMounted(loadMedia)
           </div>
           <div class="media-body">
             <div class="media-title">{{ m.title || 'بدون عنوان' }}</div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <span class="badge badge-neutral">{{ typeLabel(m.media_type) }}</span>
+              <span class="badge badge-accent">{{ catLabel(m.category) }}</span>
+            </div>
             <div class="muted text-sm media-url" dir="ltr">{{ m.url }}</div>
             <div class="media-actions">
               <button type="button" class="btn btn-outline btn-sm" style="flex: 1" @click="copyUrl(m.url)">

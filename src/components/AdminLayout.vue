@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   Calendar,
   ChevronLeft,
+  Compass,
   ExternalLink,
   Image,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Users,
   Wallet,
   X,
 } from 'lucide-vue-next'
@@ -50,6 +52,7 @@ const navGroupsRaw: NavGroup[] = [
     title: 'محتوا و رویدادها',
     items: [
       { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar, perms: ['events.manage', 'registrations.manage'] },
+      { to: '/programs', label: 'فعالیت‌ها و رویدادهای بسیج و نوجوانان', icon: Compass, perms: ['youth.manage', 'basij.manage', 'events.manage', 'registrations.manage'] },
       { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
       { to: '/media', label: 'کتابخانه رسانه', icon: Image, perms: ['media.manage'] },
     ],
@@ -57,8 +60,9 @@ const navGroupsRaw: NavGroup[] = [
   {
     title: 'جامعه و تشکل‌ها',
     items: [
-      { to: '/figures-youth', label: 'مسئولین، نوجوانان و بسیج', icon: Sparkles, perms: ['submissions.manage', 'youth.manage', 'basij.manage', 'posts.manage'] },
-      { to: '/community', label: 'اعضا، سوالات و پیام‌ها', icon: MessageSquare, perms: ['submissions.manage', 'users.manage'] },
+      { to: '/users', label: 'کاربران ثبت‌نام‌شده', icon: Users, perms: ['users.manage'] },
+      { to: '/figures-youth', label: 'مسئولین و محتوای معنوی', icon: Sparkles, perms: ['submissions.manage', 'posts.manage'] },
+      { to: '/community', label: 'پیام‌ها و پرسش و پاسخ', icon: MessageSquare, perms: ['submissions.manage'] },
     ],
   },
   {

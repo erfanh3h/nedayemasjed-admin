@@ -163,7 +163,7 @@ onMounted(loadData)
             <span class="kpi-icon kpi-icon-primary"><Users :size="17" /></span>
           </div>
           <div class="kpi-value tabular">{{ fmt(report.kpis.users_count) }}</div>
-          <RouterLink to="/community" class="kpi-link">
+          <RouterLink to="/users" class="kpi-link">
             <span>فهرست اعضا</span>
             <ArrowUpLeft :size="14" />
           </RouterLink>

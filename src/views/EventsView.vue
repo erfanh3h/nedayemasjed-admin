@@ -15,6 +15,7 @@ const saving = ref(false)
 const editingId = ref<string | null>(null)
 const showForm = ref(false)
 const searchQuery = ref('')
+const categoryFilter = ref('')
 const statusFilter = ref('')
 const fromDate = ref('')
 const toDate = ref('')
@@ -43,6 +44,23 @@ const form = reactive({
   custom_fields: [] as CustomFieldSchema[],
 })
 
+const categoryLabels: Record<string, string> = {
+  ceremony: 'مراسم مذهبی',
+  class: 'دوره آموزشی',
+  volunteer: 'جهادی و خادمی',
+  conference: 'نشست و همایش',
+  camp: 'اردو',
+  youth: 'نوجوانان',
+  basij: 'بسیج',
+  quran: 'قرآنی و دعا',
+  charity: 'خیریه و مواسات',
+  sports: 'ورزشی و سلامت',
+}
+
+function catLabel(cat: string) {
+  return categoryLabels[cat] || cat
+}
+
 const statusLabels: Record<string, string> = {
   published: 'منتشرشده',
   draft: 'پیش‌نویس',
@@ -56,6 +74,7 @@ function fmt(n: number) {
 const filteredEvents = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return events.value.filter((evt) => {
+    if (categoryFilter.value && evt.category !== categoryFilter.value) return false
     if (statusFilter.value && evt.status !== statusFilter.value) return false
     if (!q) return true
     return evt.title.toLowerCase().includes(q) || (evt.location || '').toLowerCase().includes(q)
@@ -225,11 +244,16 @@ onMounted(loadEvents)
         <div class="field">
           <label>دسته‌بندی</label>
           <select v-model="form.category" class="select">
-            <option value="ceremony">مراسم</option>
+            <option value="ceremony">مراسم مذهبی</option>
             <option value="class">کلاس و دوره</option>
             <option value="volunteer">جهادی و خادمی</option>
             <option value="conference">نشست و همایش</option>
             <option value="camp">اردو</option>
+            <option value="youth">نوجوانان (نمایش در بخش نوجوانان)</option>
+            <option value="basij">بسیج (نمایش در بخش بسیج)</option>
+            <option value="quran">قرآنی و دعا</option>
+            <option value="charity">خیریه و مواسات</option>
+            <option value="sports">ورزشی و سلامت</option>
           </select>
         </div>
         <div class="field" style="grid-column: 1 / -1">
@@ -362,6 +386,10 @@ onMounted(loadEvents)
             placeholder="بازه تاریخ ثبت..."
             @range-change="loadEvents"
           />
+          <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
+            <option value="">همه دسته‌ها</option>
+            <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
+          </select>
           <select v-model="statusFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه وضعیت‌ها</option>
             <option value="published">منتشرشده</option>
@@ -399,6 +427,7 @@ onMounted(loadEvents)
               <td>
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
                   <strong>{{ evt.title }}</strong>
+                  <span class="badge badge-neutral">{{ catLabel(evt.category) }}</span>
                   <span v-if="evt.show_in_header" class="badge badge-accent"><Pin :size="11" /> سنجاق در هدر</span>
                 </div>
                 <div class="muted text-sm">{{ evt.location }}</div>

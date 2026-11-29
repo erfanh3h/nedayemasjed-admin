@@ -1,6 +1,8 @@
 import type {
   AdminUser,
   AuditLogItem,
+  BackupRestoreResult,
+  BackupSnapshotItem,
   BasijProgramItem,
   CampaignItem,
   DevotionalTextItem,
@@ -371,5 +373,27 @@ export class AdminApi {
     if (params.to_date) qs.set('to_date', params.to_date)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/admin/audit-logs${suffix}`)
+  }
+
+  // Backup & Restore
+  static getBackups(): Promise<{ items: BackupSnapshotItem[] }> {
+    return this.request('/api/admin/system/backups')
+  }
+  static createBackup(includeMedia = false): Promise<BackupSnapshotItem> {
+    return this.request(`/api/admin/system/backups?include_media=${includeMedia}`, { method: 'POST' })
+  }
+  static restoreSavedBackup(filename: string, mode: 'replace' | 'merge' = 'replace'): Promise<BackupRestoreResult> {
+    return this.request(`/api/admin/system/backups/${encodeURIComponent(filename)}/restore?mode=${mode}`, {
+      method: 'POST',
+    })
+  }
+  static restoreUploadedBackup(file: File, mode: 'replace' | 'merge' = 'replace'): Promise<BackupRestoreResult> {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mode', mode)
+    return this.request('/api/admin/system/backups/restore', { method: 'POST', body: fd })
+  }
+  static deleteBackup(filename: string): Promise<void> {
+    return this.request(`/api/admin/system/backups/${encodeURIComponent(filename)}`, { method: 'DELETE' })
   }
 }

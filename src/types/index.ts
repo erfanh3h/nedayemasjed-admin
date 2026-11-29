@@ -111,7 +111,6 @@ export interface SiteSettings {
     allow_guest_submissions: boolean
     enable_user_registration: boolean
     enable_otp_login: boolean
-    enable_password_login: boolean
     enable_direct_gateway: boolean
     direct_gateway_note: string
     active_payment_gateway: 'sandbox' | 'zarinpal' | 'zibal'
@@ -158,13 +157,25 @@ export interface CustomFieldSchema {
   placeholder: string
 }
 
+export type EventCategory =
+  | 'ceremony'
+  | 'class'
+  | 'volunteer'
+  | 'conference'
+  | 'camp'
+  | 'youth'
+  | 'basij'
+  | 'quran'
+  | 'charity'
+  | 'sports'
+
 export interface EventItem {
   id: string
   title: string
   slug: string
   summary: string
   description: string
-  category: 'ceremony' | 'class' | 'volunteer' | 'conference' | 'camp'
+  category: EventCategory
   location: string
   start_at: string
   end_at: string
@@ -207,13 +218,25 @@ export interface PostAttachment {
   caption?: string
 }
 
+export type PostCategory =
+  | 'news'
+  | 'announcement'
+  | 'speech'
+  | 'cultural'
+  | 'eitaa'
+  | 'quran'
+  | 'youth'
+  | 'basij'
+  | 'charity'
+  | 'report'
+
 export interface PostItem {
   id: string
   title: string
   slug: string
   summary: string
   content: string
-  category: 'news' | 'announcement' | 'speech' | 'cultural' | 'eitaa'
+  category: PostCategory
   cover_image_url: string
   attachments?: PostAttachment[]
   tags: string[]
@@ -447,6 +470,22 @@ export interface AuditLogItem {
   entity_type: string
   entity_id: string
   created_at: string
+}
+
+export interface BackupSnapshotItem {
+  filename: string
+  format: 'json' | 'zip'
+  size_bytes: number
+  created_at: string
+  total_records?: number
+  collections_count?: number
+}
+
+export interface BackupRestoreResult {
+  restored_collections: number
+  restored_records: number
+  restored_media_files?: number
+  mode: 'replace' | 'merge'
 }
 
 export interface PublicTransparencyReport {

@@ -1,26 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { HelpCircle, Inbox, Plus, Search, Trash2, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { FaqItem, PublicUserItem, SubmissionItem } from '../types'
+import type { FaqItem, SubmissionItem } from '../types'
 
 const submissions = ref<SubmissionItem[]>([])
-const users = ref<PublicUserItem[]>([])
 const faqs = ref<FaqItem[]>([])
 const loading = ref(true)
 const showFaqForm = ref(false)
-const userAffiliationFilter = ref('')
 const searchQuery = ref('')
 const subFromDate = ref('')
 const subToDate = ref('')
 
 const canSubmissions = computed(() => adminStore.hasPermission('submissions.manage'))
-const canUsers = computed(() => adminStore.hasPermission('users.manage'))
 
-const activeTab = ref<'submissions' | 'faqs' | 'users'>(canSubmissions.value ? 'submissions' : 'users')
+const activeTab = ref<'submissions' | 'faqs'>('submissions')
 
 const faqForm = reactive({
   question: '',
@@ -45,17 +43,6 @@ const filteredSubmissions = computed(() => {
   )
 })
 
-const filteredUsers = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return users.value
-  return users.value.filter(
-    (u) =>
-      u.full_name.toLowerCase().includes(q) ||
-      u.mobile.includes(q) ||
-      (u.email || '').toLowerCase().includes(q),
-  )
-})
-
 const filteredFaqs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return faqs.value
@@ -67,29 +54,20 @@ const filteredFaqs = computed(() => {
 async function loadAll() {
   loading.value = true
   try {
-    const tasks: Promise<unknown>[] = []
     if (canSubmissions.value) {
-      tasks.push(
+      const [subRes, faqRes] = await Promise.all([
         AdminApi.getSubmissions({
           from_date: subFromDate.value || undefined,
           to_date: subToDate.value || undefined,
-        }).then((r) => (submissions.value = r.items)),
-      )
-      tasks.push(AdminApi.getFaqs().then((r) => (faqs.value = r.items)))
+        }),
+        AdminApi.getFaqs(),
+      ])
+      submissions.value = subRes.items
+      faqs.value = faqRes.items
     }
-    if (canUsers.value) {
-      tasks.push(AdminApi.getUsers(userAffiliationFilter.value || undefined).then((r) => (users.value = r.items)))
-    }
-    await Promise.all(tasks)
   } finally {
     loading.value = false
   }
-}
-
-async function toggleUserAffiliation(u: PublicUserItem, field: 'is_youth_member' | 'is_basij_member') {
-  await AdminApi.updateUserAffiliation(u.id, { [field]: !u[field] })
-  adminStore.toast('وضعیت عضویت اختیاری کاربر به‌روزرسانی شد.', 'success')
-  await loadAll()
 }
 
 async function updateSubStatus(id: string, status: string) {
@@ -125,12 +103,6 @@ async function deleteFaq(id: string) {
   await loadAll()
 }
 
-async function toggleUser(id: string) {
-  await AdminApi.toggleUserActive(id)
-  adminStore.toast('وضعیت کاربر تغییر کرد.', 'info')
-  await loadAll()
-}
-
 onMounted(loadAll)
 </script>
 
@@ -138,10 +110,13 @@ onMounted(loadAll)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 class="page-title">اعضا، پرسش و پاسخ و پیام‌ها</h1>
-        <p class="page-subtitle">مدیریت صندوق پیام‌های مردمی، پاسخگویی شرعی و فهرست کاربران عضو</p>
+        <h1 class="page-title">پیام‌های مردمی و پرسش و پاسخ</h1>
+        <p class="page-subtitle">مدیریت صندوق پیام‌ها، درخواست‌ها و پاسخگویی شرعی</p>
       </div>
       <div class="page-actions">
+        <RouterLink to="/users" class="btn btn-outline btn-sm">
+          <Users :size="15" /> مدیریت کاربران ثبت‌نام‌شده
+        </RouterLink>
         <button
           v-if="canSubmissions && activeTab === 'faqs'"
           type="button"
@@ -177,18 +152,6 @@ onMounted(loadAll)
         <HelpCircle :size="15" />
         <span>پرسش و پاسخ شرعی</span>
         <span class="seg-count">({{ fmt(faqs.length) }})</span>
-      </button>
-      <button
-        v-if="canUsers"
-        type="button"
-        role="tab"
-        class="seg-tab"
-        :class="{ active: activeTab === 'users' }"
-        @click="activeTab = 'users'; searchQuery = ''"
-      >
-        <Users :size="15" />
-        <span>کاربران عضو وب‌سایت</span>
-        <span class="seg-count">({{ fmt(users.length) }})</span>
       </button>
     </div>
 
@@ -314,88 +277,6 @@ onMounted(loadAll)
                     <Trash2 :size="14" />
                   </button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Tab 3: Users -->
-    <div v-else-if="activeTab === 'users' && canUsers" class="card">
-      <div class="toolbar">
-        <div class="search-box">
-          <Search :size="15" class="search-icon" />
-          <input v-model="searchQuery" class="input" placeholder="جستجو بر اساس نام یا موبایل کاربر..." />
-        </div>
-        <div class="toolbar-group">
-          <select v-model="userAffiliationFilter" class="select" style="width: auto; min-width: 170px" @change="loadAll">
-            <option value="">همه اعضا</option>
-            <option value="youth">اعضای نوجوانان</option>
-            <option value="basij">اعضای بسیج مسجد</option>
-          </select>
-          <span class="muted tabular">{{ fmt(filteredUsers.length) }} کاربر</span>
-        </div>
-      </div>
-
-      <div v-if="filteredUsers.length === 0" class="empty-box">
-        <Users :size="26" class="muted" />
-        <div class="empty-box-title">کاربری یافت نشد</div>
-      </div>
-
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>نام کاربر</th>
-              <th>شماره موبایل</th>
-              <th>عضویت‌های تشکلی (نوجوان / بسیج)</th>
-              <th>وضعیت</th>
-              <th>عملیات</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in filteredUsers" :key="u.id">
-              <td>
-                <strong>{{ u.full_name }}</strong>
-                <div v-if="u.email" class="muted text-sm" dir="ltr">{{ u.email }}</div>
-              </td>
-              <td dir="ltr" class="tabular">{{ u.mobile }}</td>
-              <td>
-                <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    :class="u.is_youth_member ? 'btn-accent' : 'btn-outline'"
-                    @click="toggleUserAffiliation(u, 'is_youth_member')"
-                  >
-                    {{ u.is_youth_member ? '✓ عضو نوجوانان' : '+ نوجوانان' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    :class="u.is_basij_member ? 'btn-primary' : 'btn-outline'"
-                    @click="toggleUserAffiliation(u, 'is_basij_member')"
-                  >
-                    {{ u.is_basij_member ? '✓ عضو بسیج' : '+ بسیج' }}
-                  </button>
-                </div>
-                <div v-if="u.youth_form_answers && Object.keys(u.youth_form_answers).length" class="muted text-sm" style="margin-top: 4px">
-                  نوجوانان: {{ Object.values(u.youth_form_answers).filter(Boolean).join(' · ') }}
-                </div>
-                <div v-if="u.basij_form_answers && Object.keys(u.basij_form_answers).length" class="muted text-sm" style="margin-top: 2px">
-                  بسیج: {{ Object.values(u.basij_form_answers).filter(Boolean).join(' · ') }}
-                </div>
-              </td>
-              <td>
-                <span class="badge" :class="u.is_active ? 'badge-green' : 'badge-red'">
-                  {{ u.is_active ? 'فعال' : 'مسدود' }}
-                </span>
-              </td>
-              <td>
-                <button type="button" class="btn btn-outline btn-sm" @click="toggleUser(u.id)">
-                  {{ u.is_active ? 'مسدودسازی' : 'فعالسازی' }}
-                </button>
               </td>
             </tr>
           </tbody>

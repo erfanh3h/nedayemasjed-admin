@@ -1,20 +1,25 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
-import { Download, History, KeyRound, ShieldCheck, UserPlus, Users } from 'lucide-vue-next'
+import { Archive, Download, HardDriveUpload, History, KeyRound, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { AdminRole, AdminUser, AuditLogItem, PermissionMeta, RoleDefinition } from '../types'
+import type { AdminRole, AdminUser, AuditLogItem, BackupSnapshotItem, PermissionMeta, RoleDefinition } from '../types'
 
 const admins = ref<AdminUser[]>([])
 const roles = ref<RoleDefinition[]>([])
 const allPermissions = ref<PermissionMeta[]>([])
 const logs = ref<AuditLogItem[]>([])
+const backups = ref<BackupSnapshotItem[]>([])
+const backupIncludeMedia = ref(true)
+const backupBusy = ref(false)
+const restoreMode = ref<'replace' | 'merge'>('replace')
+const restoreFileInput = ref<HTMLInputElement | null>(null)
 const logFromDate = ref('')
 const logToDate = ref('')
-const activeTab = ref<'admins' | 'roles' | 'logs' | 'security'>(
-  adminStore.hasPermission('admins.manage') ? 'admins' : 'security',
+const activeTab = ref<'admins' | 'roles' | 'logs' | 'backups' | 'security'>(
+  adminStore.hasPermission('admins.manage') ? 'admins' : adminStore.hasPermission('system.backup') ? 'backups' : 'security',
 )
 
 const newAdmin = reactive({
@@ -60,12 +65,15 @@ async function loadSystem() {
     admins.value = (await AdminApi.getAdmins()).items
   }
   if (adminStore.hasPermission('system.backup')) {
-    logs.value = (
-      await AdminApi.getAuditLogs({
+    const [logsRes, backupsRes] = await Promise.all([
+      AdminApi.getAuditLogs({
         from_date: logFromDate.value || undefined,
         to_date: logToDate.value || undefined,
-      })
-    ).items
+      }),
+      AdminApi.getBackups(),
+    ])
+    logs.value = logsRes.items
+    backups.value = backupsRes.items
   }
 }
 
@@ -146,6 +154,93 @@ function downloadBackup() {
   AdminApi.downloadAuthenticatedFile('/api/admin/system/backup', 'nedayemasjed-backup.json')
 }
 
+function downloadZipBackup() {
+  AdminApi.downloadAuthenticatedFile('/api/admin/system/backup.zip', 'nedayemasjed-backup.zip')
+}
+
+function formatSize(bytes: number) {
+  if (!bytes) return '۰ بایت'
+  if (bytes < 1024) return `${bytes} بایت`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} کیلوبایت`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} مگابایت`
+}
+
+async function createServerBackup() {
+  backupBusy.value = true
+  try {
+    const item = await AdminApi.createBackup(backupIncludeMedia.value)
+    adminStore.toast(`نسخه پشتیبان ${item.filename} با موفقیت روی سرور ذخیره شد.`, 'success')
+    backups.value = (await AdminApi.getBackups()).items
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ایجاد بکاپ', 'error')
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+function downloadSavedSnapshot(filename: string) {
+  AdminApi.downloadAuthenticatedFile(`/api/admin/system/backups/${encodeURIComponent(filename)}/download`, filename)
+}
+
+async function restoreSnapshot(filename: string) {
+  const warnText =
+    restoreMode.value === 'replace'
+      ? `آیا مطمئن هستید که داده‌های فعلی سایت با نسخه «${filename}» جایگزین شوند؟ (حساب‌های مدیران حفظ می‌شود)`
+      : `آیا داده‌های نسخه «${filename}» با داده‌های فعلی ادغام شوند؟`
+  if (!window.confirm(warnText)) return
+  backupBusy.value = true
+  try {
+    const res = await AdminApi.restoreSavedBackup(filename, restoreMode.value)
+    adminStore.toast(
+      `بازیابی انجام شد: ${res.restored_collections} بخش و ${res.restored_records} رکورد${res.restored_media_files ? ` (+ ${res.restored_media_files} فایل رسانه)` : ''}.`,
+      'success',
+    )
+    await loadSystem()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در بازیابی بکاپ', 'error')
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+async function restoreFromUpload() {
+  const file = restoreFileInput.value?.files?.[0]
+  if (!file) {
+    adminStore.toast('لطفاً فایل بکاپ (JSON یا ZIP) را انتخاب کنید.', 'error')
+    return
+  }
+  const warnText =
+    restoreMode.value === 'replace'
+      ? `آیا داده‌های فعلی سایت با فایل «${file.name}» جایگزین شوند؟`
+      : `آیا داده‌های فایل «${file.name}» با داده‌های فعلی ادغام شوند؟`
+  if (!window.confirm(warnText)) return
+  backupBusy.value = true
+  try {
+    const res = await AdminApi.restoreUploadedBackup(file, restoreMode.value)
+    if (restoreFileInput.value) restoreFileInput.value.value = ''
+    adminStore.toast(
+      `بازیابی از فایل انجام شد: ${res.restored_collections} بخش و ${res.restored_records} رکورد${res.restored_media_files ? ` (+ ${res.restored_media_files} فایل رسانه)` : ''}.`,
+      'success',
+    )
+    await loadSystem()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در بازیابی فایل', 'error')
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+async function deleteSnapshot(filename: string) {
+  if (!window.confirm(`نسخه پشتیبان «${filename}» حذف شود؟`)) return
+  try {
+    await AdminApi.deleteBackup(filename)
+    adminStore.toast('فایل پشتیبان از سرور حذف شد.', 'info')
+    backups.value = (await AdminApi.getBackups()).items
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در حذف بکاپ', 'error')
+  }
+}
+
 onMounted(loadSystem)
 </script>
 
@@ -158,9 +253,12 @@ onMounted(loadSystem)
           نقش فعلی شما: <strong>{{ adminStore.roleLabel(adminStore.admin?.role) }}</strong>
         </p>
       </div>
-      <div class="page-actions">
-        <button v-if="adminStore.hasPermission('system.backup')" type="button" class="btn btn-accent" @click="downloadBackup">
-          <Download :size="16" /> دانلود بکاپ کامل JSON
+      <div class="page-actions" style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button v-if="adminStore.hasPermission('system.backup')" type="button" class="btn btn-outline btn-sm" @click="downloadBackup">
+          <Download :size="15" /> دانلود فوری JSON
+        </button>
+        <button v-if="adminStore.hasPermission('system.backup')" type="button" class="btn btn-accent btn-sm" @click="downloadZipBackup">
+          <Archive :size="15" /> دانلود فوری کامل (ZIP + رسانه)
         </button>
       </div>
     </div>
@@ -171,6 +269,9 @@ onMounted(loadSystem)
       </button>
       <button type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'roles' }" @click="activeTab = 'roles'">
         <ShieldCheck :size="15" /><span>سطوح دسترسی (نقش‌ها)</span>
+      </button>
+      <button v-if="adminStore.hasPermission('system.backup')" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'backups' }" @click="activeTab = 'backups'">
+        <Archive :size="15" /><span>پشتیبان‌گیری و بازیابی ({{ backups.length }})</span>
       </button>
       <button v-if="adminStore.hasPermission('system.backup')" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'logs' }" @click="activeTab = 'logs'">
         <History :size="15" /><span>گزارش وقایع (Audit)</span>
@@ -288,7 +389,117 @@ onMounted(loadSystem)
       </div>
     </div>
 
-    <!-- Tab 3: Audit Logs -->
+    <!-- Tab 3: Backups & Restore -->
+    <div v-else-if="activeTab === 'backups' && adminStore.hasPermission('system.backup')" class="backup-stack">
+      <div class="backup-top-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title"><Archive :size="17" /> ایجاد اسنپ‌شات روی سرور</h2>
+              <p class="card-desc">ذخیره نسخه پشتیبان از کل پایگاه‌داده (و فایل‌های رسانه در صورت انتخاب) داخل پوشه بکاپ سرور</p>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 14px">
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem">
+              <input v-model="backupIncludeMedia" type="checkbox" />
+              <span>بسته‌بندی همراه با فایل‌های رسانه (فرمت ZIP شامل پوشه <code>media/</code>)</span>
+            </label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap">
+              <button type="button" class="btn btn-primary" :disabled="backupBusy" @click="createServerBackup">
+                <Archive :size="15" /> {{ backupBusy ? 'در حال ساخت بکاپ...' : 'ساخت و ذخیره بکاپ جدید' }}
+              </button>
+              <button type="button" class="btn btn-outline" @click="downloadBackup">
+                <Download :size="15" /> دانلود مستقیم JSON
+              </button>
+              <button type="button" class="btn btn-outline" @click="downloadZipBackup">
+                <Download :size="15" /> دانلود مستقیم ZIP
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title"><HardDriveUpload :size="17" /> بازیابی از فایل بکاپ</h2>
+              <p class="card-desc">بارگذاری فایل بکاپ <code>.json</code> یا <code>.zip</code> برای بازیابی کل سایت</p>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <div class="field">
+              <label>حالت بازیابی</label>
+              <select v-model="restoreMode" class="select">
+                <option value="replace">جایگزینی کامل داده‌ها (Replace — حساب مدیران حفظ می‌شود)</option>
+                <option value="merge">ادغام بدون حذف رکوردهای فعلی (Merge / Upsert)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>انتخاب فایل (.json یا .zip)</label>
+              <input ref="restoreFileInput" type="file" accept=".json,.zip" class="input" />
+            </div>
+            <div>
+              <button type="button" class="btn btn-accent" :disabled="backupBusy" @click="restoreFromUpload">
+                <RotateCcw :size="15" /> {{ backupBusy ? 'در حال بازیابی...' : 'اجرای بازیابی از فایل' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title"><Archive :size="17" /> نسخه‌های پشتیبان ذخیره‌شده روی سرور ({{ backups.length }})</h2>
+            <p class="card-desc">حالت بازیابی انتخابی فعلی: <strong>{{ restoreMode === 'replace' ? 'جایگزینی کامل' : 'ادغام' }}</strong></p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>نام فایل</th>
+                <th>فرمت</th>
+                <th>حجم</th>
+                <th>تعداد بخش / رکورد</th>
+                <th>تاریخ ساخت</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="b in backups" :key="b.filename">
+                <td dir="ltr"><code>{{ b.filename }}</code></td>
+                <td><span class="badge" :class="b.format === 'zip' ? 'badge-blue' : 'badge-neutral'">{{ b.format.toUpperCase() }}</span></td>
+                <td class="tabular">{{ formatSize(b.size_bytes) }}</td>
+                <td class="tabular">
+                  {{ b.collections_count ?? '—' }} بخش / {{ b.total_records ?? '—' }} رکورد
+                </td>
+                <td dir="ltr" class="tabular">{{ b.created_at }}</td>
+                <td>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                    <button type="button" class="btn btn-outline btn-sm" @click="downloadSavedSnapshot(b.filename)">
+                      <Download :size="13" /> دانلود
+                    </button>
+                    <button type="button" class="btn btn-accent btn-sm" :disabled="backupBusy" @click="restoreSnapshot(b.filename)">
+                      <RotateCcw :size="13" /> بازیابی
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm btn-icon" :aria-label="`حذف ${b.filename}`" @click="deleteSnapshot(b.filename)">
+                      <Trash2 :size="13" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!backups.length">
+                <td colspan="6" class="muted" style="text-align: center; padding: 24px">
+                  هنوز نسخه پشتیبانی روی سرور ذخیره نشده است. از بخش بالا نخستین اسنپ‌شات را ایجاد کنید.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Audit Logs -->
     <div v-else-if="activeTab === 'logs' && adminStore.hasPermission('system.backup')" class="card">
       <div class="card-header">
         <h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران (Audit Logs)</h2>
@@ -348,6 +559,18 @@ onMounted(loadSystem)
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.backup-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.backup-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
 }
 
 .perm-box {
