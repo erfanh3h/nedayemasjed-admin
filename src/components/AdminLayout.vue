@@ -20,7 +20,7 @@ import {
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
-const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`
+const logoSrc = `${import.meta.env.BASE_URL}logo.jpg`
 const mobileOpen = ref(false)
 
 const allNavItems = [

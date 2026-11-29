@@ -5,7 +5,7 @@ import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
-const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`
+const logoSrc = `${import.meta.env.BASE_URL}logo.jpg`
 const username = ref('admin')
 const password = ref('')
 const loading = ref(false)
