@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   Calendar,
@@ -20,18 +20,23 @@ import {
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
+const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`
 const mobileOpen = ref(false)
 
-const navItems = [
-  { to: '/dashboard', label: 'داشبورد و گزارش‌ها', icon: LayoutDashboard },
-  { to: '/settings', label: 'تنظیمات و چیدمان سایت', icon: Settings },
-  { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar },
-  { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper },
-  { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet },
-  { to: '/media', label: 'کتابخانه رسانه سرور', icon: Image },
-  { to: '/community', label: 'اعضا و پیام‌های مهمان', icon: MessageSquare },
-  { to: '/system', label: 'مدیران، امنیت و بکاپ', icon: ShieldCheck },
+const allNavItems = [
+  { to: '/dashboard', label: 'داشبورد و گزارش‌ها', icon: LayoutDashboard, perms: ['dashboard.view'] },
+  { to: '/settings', label: 'تنظیمات و چیدمان سایت', icon: Settings, perms: ['settings.manage'] },
+  { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar, perms: ['events.manage', 'registrations.manage'] },
+  { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
+  { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view'] },
+  { to: '/media', label: 'کتابخانه رسانه سرور', icon: Image, perms: ['media.manage'] },
+  { to: '/community', label: 'اعضا و پیام‌های مهمان', icon: MessageSquare, perms: ['submissions.manage', 'users.manage'] },
+  { to: '/system', label: 'مدیران، امنیت و بکاپ', icon: ShieldCheck, perms: [] },
 ]
+
+const navItems = computed(() =>
+  allNavItems.filter((item) => adminStore.hasAnyPermission(item.perms)),
+)
 
 function handleLogout() {
   adminStore.logout()
@@ -43,10 +48,10 @@ function handleLogout() {
   <div class="admin-shell">
     <aside class="sidebar" :class="{ open: mobileOpen }">
       <div class="sidebar-brand">
-        <div class="logo-box">ن</div>
+        <img :src="logoSrc" alt="ندای مسجد" class="logo-img" />
         <div>
           <div class="brand-name">ندای مسجد</div>
-          <div class="brand-role">{{ adminStore.admin?.role || 'admin' }}</div>
+          <div class="brand-role">{{ adminStore.roleLabel(adminStore.admin?.role) }}</div>
         </div>
         <button class="close-mobile" @click="mobileOpen = false"><X :size="18" /></button>
       </div>
@@ -104,9 +109,8 @@ function handleLogout() {
   padding: 16px; position: sticky; top: 0; height: 100vh;
 }
 .sidebar-brand { display: flex; align-items: center; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--border-subtle); }
-.logo-box {
-  width: 38px; height: 38px; border-radius: 10px; background: var(--accent); color: #120e05;
-  display: grid; place-items: center; font-weight: 800; font-size: 1.1rem;
+.logo-img {
+  width: 38px; height: 38px; border-radius: 10px; object-fit: cover;
 }
 .brand-name { font-weight: 800; font-size: 1rem; }
 .brand-role { font-size: 0.76rem; color: var(--text-secondary); }

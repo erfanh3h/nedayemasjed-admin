@@ -1,11 +1,28 @@
+export type AdminRole = 'superadmin' | 'site_manager' | 'editor' | 'accountant' | 'moderator'
+
 export interface AdminUser {
   id: string
   username: string
   full_name: string
-  role: 'superadmin' | 'editor' | 'accountant'
+  role: AdminRole
+  permissions: string[]
+  custom_permissions?: string[] | null
   is_active: boolean
   created_at: string
   last_login_at: string | null
+}
+
+export interface RoleDefinition {
+  key: AdminRole
+  label: string
+  description: string
+  permissions: string[]
+}
+
+export interface PermissionMeta {
+  key: string
+  label: string
+  group: string
 }
 
 export interface NavLinkItem {

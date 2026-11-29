@@ -29,6 +29,27 @@ export const adminStore = reactive({
     document.documentElement.setAttribute('data-theme', this.theme)
   },
 
+  hasPermission(perm: string): boolean {
+    const perms = this.admin?.permissions || []
+    return perms.includes('*') || perms.includes(perm)
+  },
+
+  hasAnyPermission(perms: string[]): boolean {
+    if (!perms.length) return true
+    return perms.some((p) => this.hasPermission(p))
+  },
+
+  roleLabel(role?: string): string {
+    const map: Record<string, string> = {
+      superadmin: 'مدیر کل',
+      site_manager: 'مدیر اجرایی سایت',
+      editor: 'ویرایشگر محتوا',
+      accountant: 'حسابدار نذورات',
+      moderator: 'ناظر و پاسخگو',
+    }
+    return role ? map[role] || role : ''
+  },
+
   toggleTheme() {
     this.theme = this.theme === 'dark' ? 'light' : 'dark'
     localStorage.setItem(THEME_KEY, this.theme)

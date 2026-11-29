@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Shield } from 'lucide-vue-next'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
+const logoSrc = `${import.meta.env.BASE_URL}favicon.svg`
 const username = ref('admin')
 const password = ref('')
 const loading = ref(false)
@@ -30,7 +30,7 @@ async function handleLogin() {
   <div class="login-page">
     <div class="card login-card">
       <div class="login-head">
-        <div class="icon-badge"><Shield :size="24" /></div>
+        <img :src="logoSrc" alt="ندای مسجد" class="login-logo" />
         <h2>ورود به پنل مدیریت ندای مسجد</h2>
         <p class="muted">کنسول کنترل کامل سایت، رویدادها، نذورات و گزارش‌ها</p>
       </div>
@@ -56,9 +56,8 @@ async function handleLogin() {
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .login-card { width: min(420px, 100%); padding: 30px; }
 .login-head { text-align: center; margin-bottom: 20px; }
-.icon-badge {
-  width: 48px; height: 48px; border-radius: 14px; background: var(--accent-soft); color: var(--accent);
-  display: grid; place-items: center; margin: 0 auto 10px;
+.login-logo {
+  width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 10px; display: block;
 }
 .form-stack { display: flex; flex-direction: column; gap: 14px; }
 </style>

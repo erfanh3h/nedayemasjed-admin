@@ -6,9 +6,11 @@ import type {
   EventRegistrationItem,
   MediaItem,
   PaymentItem,
+  PermissionMeta,
   PostItem,
   PublicUserItem,
   ReportsOverview,
+  RoleDefinition,
   SiteSettings,
   SubmissionItem,
 } from '../types'
@@ -180,11 +182,33 @@ export class AdminApi {
   static updateSubmission(id: string, body: { status?: string; admin_note?: string }): Promise<SubmissionItem> {
     return this.request(`/api/admin/submissions/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
   }
+  static getRoles(): Promise<{ roles: RoleDefinition[]; permissions: PermissionMeta[] }> {
+    return this.request('/api/admin/roles')
+  }
   static getAdmins(): Promise<{ items: AdminUser[] }> {
     return this.request('/api/admin/admins')
   }
-  static createAdmin(body: { username: string; full_name: string; password: string; role: string }): Promise<AdminUser> {
+  static createAdmin(body: {
+    username: string
+    full_name: string
+    password: string
+    role: string
+    custom_permissions?: string[] | null
+  }): Promise<AdminUser> {
     return this.request('/api/admin/admins', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateAdmin(
+    id: string,
+    body: {
+      full_name?: string
+      role?: string
+      is_active?: boolean
+      password?: string
+      custom_permissions?: string[] | null
+      reset_to_role_defaults?: boolean
+    },
+  ): Promise<AdminUser> {
+    return this.request(`/api/admin/admins/${id}`, { method: 'PUT', body: JSON.stringify(body) })
   }
   static getAuditLogs(): Promise<{ items: AuditLogItem[] }> {
     return this.request('/api/admin/audit-logs')

@@ -138,7 +138,7 @@ onMounted(loadEvents)
         <h1 style="margin: 0">مدیریت رویدادها و فرم‌ساز پویا</h1>
         <p class="muted" style="margin: 4px 0 0">تعیین سطح دسترسی (نیازمند ورود یا مهمان) و تعریف فیلدهای دلخواه ثبت‌نام</p>
       </div>
-      <button class="btn btn-accent" @click="resetForm(); showForm = !showForm">
+      <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-accent" @click="resetForm(); showForm = !showForm">
         <Plus :size="16" /> {{ showForm ? 'بستن فرم' : 'ایجاد رویداد جدید' }}
       </button>
     </div>
@@ -232,9 +232,9 @@ onMounted(loadEvents)
             <td>{{ evt.registered_count }} / {{ evt.capacity || '∞' }}</td>
             <td><span class="badge badge-blue">{{ evt.status }}</span></td>
             <td style="display: flex; gap: 6px; flex-wrap: wrap">
-              <button class="btn btn-outline btn-sm" @click="openRegistrations(evt)"><Users :size="14" /> شرکت‌کنندگان</button>
-              <button class="btn btn-outline btn-sm" @click="editEvent(evt)">ویرایش</button>
-              <button class="btn btn-danger btn-sm" @click="removeEvent(evt.id)"><Trash2 :size="14" /></button>
+              <button v-if="adminStore.hasPermission('registrations.manage')" class="btn btn-outline btn-sm" @click="openRegistrations(evt)"><Users :size="14" /> شرکت‌کنندگان</button>
+              <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-outline btn-sm" @click="editEvent(evt)">ویرایش</button>
+              <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-danger btn-sm" @click="removeEvent(evt.id)"><Trash2 :size="14" /></button>
             </td>
           </tr>
         </tbody>

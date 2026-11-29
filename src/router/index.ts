@@ -1,18 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { AdminApi } from '../services/adminApi'
+import { adminStore } from '../stores/adminStore'
 
 const router = createRouter({
   history: createWebHistory('/admin/'),
   routes: [
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
     { path: '/', redirect: '/dashboard' },
-    { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
-    { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
-    { path: '/events', name: 'events', component: () => import('../views/EventsView.vue') },
-    { path: '/news', name: 'news', component: () => import('../views/NewsView.vue') },
-    { path: '/finance', name: 'finance', component: () => import('../views/CampaignsPaymentsView.vue') },
-    { path: '/media', name: 'media', component: () => import('../views/MediaView.vue') },
-    { path: '/community', name: 'community', component: () => import('../views/SubmissionsUsersView.vue') },
+    { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { anyPerm: ['dashboard.view'] } },
+    { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { anyPerm: ['settings.manage'] } },
+    { path: '/events', name: 'events', component: () => import('../views/EventsView.vue'), meta: { anyPerm: ['events.manage', 'registrations.manage'] } },
+    { path: '/news', name: 'news', component: () => import('../views/NewsView.vue'), meta: { anyPerm: ['posts.manage'] } },
+    { path: '/finance', name: 'finance', component: () => import('../views/CampaignsPaymentsView.vue'), meta: { anyPerm: ['campaigns.manage', 'payments.view'] } },
+    { path: '/media', name: 'media', component: () => import('../views/MediaView.vue'), meta: { anyPerm: ['media.manage'] } },
+    { path: '/community', name: 'community', component: () => import('../views/SubmissionsUsersView.vue'), meta: { anyPerm: ['submissions.manage', 'users.manage'] } },
     { path: '/system', name: 'system', component: () => import('../views/SystemView.vue') },
   ],
 })
@@ -20,6 +21,10 @@ const router = createRouter({
 router.beforeEach((to) => {
   if (!to.meta.public && !AdminApi.getToken()) {
     return { name: 'login' }
+  }
+  const anyPerm = to.meta.anyPerm as string[] | undefined
+  if (anyPerm && adminStore.admin && !adminStore.hasAnyPermission(anyPerm)) {
+    return { name: 'dashboard' }
   }
 })
 

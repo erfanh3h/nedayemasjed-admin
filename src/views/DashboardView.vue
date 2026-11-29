@@ -38,7 +38,7 @@ onMounted(loadData)
         <h1 style="margin: 0">داشبورد و گزارش‌های تحلیلی</h1>
         <p class="muted" style="margin: 4px 0 0">نمای کلی مشارکت‌های مالی، کاربران عضو، مهمان‌ها و رویدادها</p>
       </div>
-      <button class="btn btn-accent" @click="downloadCsv">
+      <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-accent" @click="downloadCsv">
         <Download :size="16" /> خروجی اکسل پرداخت‌ها (CSV)
       </button>
     </div>
@@ -46,11 +46,11 @@ onMounted(loadData)
     <div v-if="loading" class="card">در حال دریافت آمار...</div>
     <template v-else-if="report">
       <div class="grid-kpis">
-        <div class="card kpi">
+        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi">
           <span class="muted">کل درآمد و نذورات تاییدشده</span>
           <strong>{{ fmt(report.kpis.total_revenue_toman) }} تومان</strong>
         </div>
-        <div class="card kpi">
+        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi">
           <span class="muted">تراکنش‌های موفق</span>
           <strong>{{ fmt(report.kpis.paid_transactions_count) }}</strong>
         </div>
@@ -89,7 +89,7 @@ onMounted(loadData)
           </div>
         </div>
 
-        <div class="card">
+        <div v-if="adminStore.hasPermission('reports.view')" class="card">
           <h3 style="margin-top: 0">پیشرفت پویش‌های نذورات</h3>
           <div v-for="c in report.campaigns" :key="c.id" style="margin-bottom: 12px">
             <div style="display: flex; justify-content: space-between; font-size: 0.86rem">
@@ -101,7 +101,7 @@ onMounted(loadData)
         </div>
       </div>
 
-      <div class="card" style="margin-top: 20px">
+      <div v-if="adminStore.hasPermission('reports.view')" class="card" style="margin-top: 20px">
         <h3 style="margin-top: 0">گزارش مالی روزانه</h3>
         <div class="table-wrap">
           <table>
