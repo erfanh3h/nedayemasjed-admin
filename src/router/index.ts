@@ -13,7 +13,7 @@ const router = createRouter({
     { path: '/news', name: 'news', component: () => import('../views/NewsView.vue'), meta: { anyPerm: ['posts.manage'] } },
     { path: '/finance', name: 'finance', component: () => import('../views/CampaignsPaymentsView.vue'), meta: { anyPerm: ['campaigns.manage', 'payments.view'] } },
     { path: '/media', name: 'media', component: () => import('../views/MediaView.vue'), meta: { anyPerm: ['media.manage'] } },
-    { path: '/figures-youth', name: 'figures-youth', component: () => import('../views/FiguresYouthView.vue'), meta: { anyPerm: ['submissions.manage', 'events.manage', 'posts.manage'] } },
+    { path: '/figures-youth', name: 'figures-youth', component: () => import('../views/FiguresYouthView.vue'), meta: { anyPerm: ['submissions.manage', 'youth.manage', 'basij.manage', 'posts.manage'] } },
     { path: '/community', name: 'community', component: () => import('../views/SubmissionsUsersView.vue'), meta: { anyPerm: ['submissions.manage', 'users.manage'] } },
     { path: '/system', name: 'system', component: () => import('../views/SystemView.vue') },
   ],

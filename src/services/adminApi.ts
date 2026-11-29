@@ -3,6 +3,7 @@ import type {
   AuditLogItem,
   BasijProgramItem,
   CampaignItem,
+  DevotionalTextItem,
   EventItem,
   EventRegistrationItem,
   FaqItem,
@@ -262,6 +263,18 @@ export class AdminApi {
   }
   static deleteHadith(id: string): Promise<void> {
     return this.request(`/api/admin/hadiths/${id}`, { method: 'DELETE' })
+  }
+  static pinHadithToday(id: string): Promise<HadithItem> {
+    return this.request(`/api/admin/hadiths/${id}/pin-today`, { method: 'POST' })
+  }
+  static getDevotionalTexts(): Promise<{ items: DevotionalTextItem[] }> {
+    return this.request('/api/admin/devotional')
+  }
+  static createDevotionalText(body: Partial<DevotionalTextItem>): Promise<DevotionalTextItem> {
+    return this.request('/api/admin/devotional', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static deleteDevotionalText(id: string): Promise<void> {
+    return this.request(`/api/admin/devotional/${id}`, { method: 'DELETE' })
   }
   static getRoles(): Promise<{ roles: RoleDefinition[]; permissions: PermissionMeta[] }> {
     return this.request('/api/admin/roles')

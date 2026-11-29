@@ -24,8 +24,8 @@ async function loadData() {
   }
 }
 
-function downloadCsv() {
-  AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.csv', 'nedayemasjed-payments.csv')
+function downloadExcel() {
+  AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.xlsx', 'nedayemasjed-payments.xlsx')
 }
 
 onMounted(loadData)
@@ -38,8 +38,8 @@ onMounted(loadData)
         <h1 style="margin: 0">داشبورد و گزارش‌های تحلیلی</h1>
         <p class="muted" style="margin: 4px 0 0">نمای کلی مشارکت‌های مالی، کاربران عضو، مهمان‌ها و رویدادها</p>
       </div>
-      <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-accent" @click="downloadCsv">
-        <Download :size="16" /> خروجی اکسل پرداخت‌ها (CSV)
+      <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-accent" @click="downloadExcel">
+        <Download :size="16" /> خروجی اکسل پرداخت‌ها (XLSX)
       </button>
     </div>
 

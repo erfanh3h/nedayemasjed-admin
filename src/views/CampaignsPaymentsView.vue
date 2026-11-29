@@ -66,8 +66,8 @@ async function reviewPayment(id: string, decision: 'approve' | 'reject') {
   await loadAll()
 }
 
-function downloadCsv() {
-  AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.csv', 'nedayemasjed-payments.csv')
+function downloadExcel() {
+  AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.xlsx', 'nedayemasjed-payments.xlsx')
 }
 
 onMounted(loadAll)
@@ -78,7 +78,7 @@ onMounted(loadAll)
     <div class="page-head">
       <h1 style="margin: 0">پویش‌های نذورات، فیش‌های کارت به کارت و تراکنش‌ها</h1>
       <div style="display: flex; gap: 8px">
-        <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-outline" @click="downloadCsv"><Download :size="16" /> خروجی CSV</button>
+        <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-outline" @click="downloadExcel"><Download :size="16" /> خروجی اکسل (.xlsx)</button>
         <button v-if="adminStore.hasPermission('campaigns.manage')" class="btn btn-accent" @click="showForm = !showForm"><Plus :size="16" /> پویش جدید</button>
       </div>
     </div>

@@ -45,6 +45,18 @@ function addHeaderHighlight() {
   })
 }
 
+function addJoinField(kind: 'youth_join_fields' | 'basij_join_fields') {
+  if (!settings.value) return
+  settings.value[kind].push({
+    name: `${kind === 'youth_join_fields' ? 'y' : 'b'}_${Date.now()}`,
+    label: 'فیلد جدید',
+    field_type: 'text',
+    required: false,
+    options: [],
+    placeholder: '',
+  })
+}
+
 async function saveSettings() {
   if (!settings.value) return
   saving.value = true
@@ -260,6 +272,45 @@ async function saveSettings() {
           </div>
           <p class="muted" style="margin-top: 10px">نکته: اوقات شرعی به صورت خودکار بر اساس محاسبات نجومی استان انتخابی کاربر (پیش‌فرض: قم) نمایش داده می‌شود.</p>
         </div>
+
+        <div class="card">
+          <h3 style="margin-top: 0">۸. فیلدهای فرم عضویت اختیاری در «نوجوانان» و «پایگاه بسیج» (صفحه پروفایل کاربر)</h3>
+          <div class="grid-2">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
+                <strong>فیلدهای عضویت نوجوانان</strong>
+                <button class="btn btn-outline btn-sm" @click="addJoinField('youth_join_fields')"><Plus :size="14" /> افزودن فیلد</button>
+              </div>
+              <div v-for="(f, idx) in settings.youth_join_fields" :key="f.name" class="join-field-row">
+                <input v-model="f.label" class="input" placeholder="عنوان فیلد" />
+                <select v-model="f.field_type" class="select">
+                  <option value="text">متنی</option>
+                  <option value="number">عددی</option>
+                  <option value="select">لیست کشویی</option>
+                  <option value="textarea">متن بلند</option>
+                </select>
+                <button class="btn btn-danger btn-sm" @click="settings.youth_join_fields.splice(idx, 1)"><Trash2 :size="14" /></button>
+              </div>
+            </div>
+
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
+                <strong>فیلدهای عضویت بسیج</strong>
+                <button class="btn btn-outline btn-sm" @click="addJoinField('basij_join_fields')"><Plus :size="14" /> افزودن فیلد</button>
+              </div>
+              <div v-for="(f, idx) in settings.basij_join_fields" :key="f.name" class="join-field-row">
+                <input v-model="f.label" class="input" placeholder="عنوان فیلد" />
+                <select v-model="f.field_type" class="select">
+                  <option value="text">متنی</option>
+                  <option value="number">عددی</option>
+                  <option value="select">لیست کشویی</option>
+                  <option value="textarea">متن بلند</option>
+                </select>
+                <button class="btn btn-danger btn-sm" @click="settings.basij_join_fields.splice(idx, 1)"><Trash2 :size="14" /></button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </AdminLayout>
@@ -270,4 +321,5 @@ async function saveSettings() {
 .settings-stack { display: flex; flex-direction: column; gap: 18px; }
 .check-list { display: flex; flex-direction: column; gap: 10px; font-size: 0.9rem; }
 .check-list label { display: flex; align-items: center; gap: 8px; }
+.join-field-row { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
 </style>

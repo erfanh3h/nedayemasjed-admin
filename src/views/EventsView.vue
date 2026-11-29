@@ -131,8 +131,8 @@ async function changeRegStatus(regId: string, status: EventRegistrationItem['sta
   await loadEvents()
 }
 
-function downloadRegsCsv(eventId: string) {
-  AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/registrations.csv`, `event-${eventId}-registrations.csv`)
+function downloadRegsExcel(eventId: string) {
+  AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/registrations.xlsx`, `event-${eventId}-registrations.xlsx`)
 }
 
 onMounted(loadEvents)
@@ -255,7 +255,7 @@ onMounted(loadEvents)
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap">
         <h3 style="margin: 0">فهرست ثبت‌نام‌های «{{ selectedEventForRegs.title }}»</h3>
         <div style="display: flex; gap: 8px">
-          <button class="btn btn-accent btn-sm" @click="downloadRegsCsv(selectedEventForRegs.id)">خروجی CSV</button>
+          <button class="btn btn-accent btn-sm" @click="downloadRegsExcel(selectedEventForRegs.id)">خروجی اکسل (.xlsx)</button>
           <button class="btn btn-outline btn-sm" @click="selectedEventForRegs = null">بستن</button>
         </div>
       </div>

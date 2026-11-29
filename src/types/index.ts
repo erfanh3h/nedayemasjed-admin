@@ -1,4 +1,11 @@
-export type AdminRole = 'superadmin' | 'site_manager' | 'editor' | 'accountant' | 'moderator'
+export type AdminRole =
+  | 'superadmin'
+  | 'site_manager'
+  | 'editor'
+  | 'accountant'
+  | 'moderator'
+  | 'basij_manager'
+  | 'youth_manager'
 
 export interface AdminUser {
   id: string
@@ -137,6 +144,8 @@ export interface SiteSettings {
   home_sections: HomeSectionItem[]
   campaign_categories: CampaignCategoryItem[]
   header_highlights: HeaderHighlightItem[]
+  youth_join_fields: CustomFieldSchema[]
+  basij_join_fields: CustomFieldSchema[]
   custom_css: string
 }
 
@@ -321,6 +330,19 @@ export interface HadithItem {
   text_fa: string
   source: string
   is_active: boolean
+  is_pinned_today?: boolean
+}
+
+export interface DevotionalTextItem {
+  id: string
+  collection: 'nahj' | 'sahifa' | 'mafatih'
+  category: string
+  title: string
+  text_ar: string
+  text_fa: string
+  source: string
+  order: number
+  is_active: boolean
 }
 
 export interface MediaItem {
@@ -359,6 +381,8 @@ export interface PublicUserItem {
   is_basij_member?: boolean
   youth_track?: string | null
   basij_unit?: string | null
+  youth_form_answers?: Record<string, unknown>
+  basij_form_answers?: Record<string, unknown>
   is_active: boolean
   created_at: string
 }

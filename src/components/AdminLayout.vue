@@ -31,7 +31,7 @@ const allNavItems = [
   { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
   { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view'] },
   { to: '/media', label: 'کتابخانه رسانه سرور', icon: Image, perms: ['media.manage'] },
-  { to: '/figures-youth', label: 'مسئولین، نوجوانان، بسیج و حدیث', icon: Sparkles, perms: ['submissions.manage', 'events.manage', 'posts.manage'] },
+  { to: '/figures-youth', label: 'مسئولین، نوجوانان، بسیج، حدیث و متون', icon: Sparkles, perms: ['submissions.manage', 'youth.manage', 'basij.manage', 'posts.manage'] },
   { to: '/community', label: 'اعضا، سوالات و پیام‌ها', icon: MessageSquare, perms: ['submissions.manage', 'users.manage'] },
   { to: '/system', label: 'مدیران، امنیت و بکاپ', icon: ShieldCheck, perms: [] },
 ]

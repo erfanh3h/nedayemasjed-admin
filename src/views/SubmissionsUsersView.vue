@@ -175,6 +175,12 @@ onMounted(loadAll)
                   {{ u.is_basij_member ? '✓ عضو بسیج' : '+ بسیج' }}
                 </button>
               </div>
+              <div v-if="u.youth_form_answers && Object.keys(u.youth_form_answers).length" class="muted" style="font-size: 0.76rem; margin-top: 4px">
+                فرم نوجوانان: {{ Object.values(u.youth_form_answers).filter(Boolean).join(' | ') }}
+              </div>
+              <div v-if="u.basij_form_answers && Object.keys(u.basij_form_answers).length" class="muted" style="font-size: 0.76rem; margin-top: 2px">
+                فرم بسیج: {{ Object.values(u.basij_form_answers).filter(Boolean).join(' | ') }}
+              </div>
             </td>
             <td><span class="badge" :class="u.is_active ? 'badge-green' : 'badge-red'">{{ u.is_active ? 'فعال' : 'مسدود' }}</span></td>
             <td><button class="btn btn-outline btn-sm" @click="toggleUser(u.id)">تغییر وضعیت</button></td>

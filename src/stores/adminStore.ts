@@ -46,6 +46,8 @@ export const adminStore = reactive({
       editor: 'ویرایشگر محتوا',
       accountant: 'حسابدار نذورات',
       moderator: 'ناظر و پاسخگو',
+      basij_manager: 'مسئول پایگاه مقاومت بسیج',
+      youth_manager: 'مسئول کانون نوجوانان',
     }
     return role ? map[role] || role : ''
   },

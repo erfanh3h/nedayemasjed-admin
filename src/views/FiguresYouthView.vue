@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { Download, Pin, Plus, Trash2 } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type {
   BasijProgramItem,
+  DevotionalTextItem,
   HadithItem,
   MosqueFigureItem,
   ProgramEnrollmentItem,
@@ -17,6 +18,7 @@ const youthPrograms = ref<YouthProgramItem[]>([])
 const basijPrograms = ref<BasijProgramItem[]>([])
 const enrollments = ref<ProgramEnrollmentItem[]>([])
 const hadiths = ref<HadithItem[]>([])
+const devotionalTexts = ref<DevotionalTextItem[]>([])
 
 const showFigureForm = ref(false)
 const editingFigureId = ref<string | null>(null)
@@ -69,21 +71,33 @@ const basijForm = reactive({
 })
 
 const hadithForm = reactive({ text_ar: '', text_fa: '', source: '' })
+const devotionalForm = reactive({
+  collection: 'sahifa' as DevotionalTextItem['collection'],
+  category: 'دعا و نیایش',
+  title: '',
+  text_ar: '',
+  text_fa: '',
+  source: '',
+  order: 1,
+})
 
 async function loadAll() {
   const tasks: Promise<unknown>[] = []
   if (adminStore.hasPermission('submissions.manage')) {
     tasks.push(AdminApi.getFigures().then((r) => (figures.value = r.items)))
   }
-  if (adminStore.hasPermission('events.manage')) {
+  if (adminStore.hasPermission('youth.manage')) {
     tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
+  }
+  if (adminStore.hasPermission('basij.manage')) {
     tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
   }
-  if (adminStore.hasPermission('registrations.manage')) {
+  if (adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage'])) {
     tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
   }
   if (adminStore.hasPermission('posts.manage')) {
     tasks.push(AdminApi.getHadiths().then((r) => (hadiths.value = r.items)))
+    tasks.push(AdminApi.getDevotionalTexts().then((r) => (devotionalTexts.value = r.items)))
   }
   await Promise.all(tasks)
 }
@@ -222,6 +236,35 @@ async function removeHadith(id: string) {
   await loadAll()
 }
 
+async function pinHadithToday(id: string) {
+  const res = await AdminApi.pinHadithToday(id)
+  adminStore.toast(res.is_pinned_today ? 'این حدیث برای امروز انتخاب شد.' : 'انتخاب دستی برداشته شد (انتخاب خودکار روزانه).', 'success')
+  await loadAll()
+}
+
+function downloadEnrollmentsExcel() {
+  AdminApi.downloadAuthenticatedFile('/api/admin/programs/enrollments.xlsx', 'program-enrollments.xlsx')
+}
+
+async function addDevotional() {
+  await AdminApi.createDevotionalText({ ...devotionalForm, is_active: true })
+  devotionalForm.title = ''
+  devotionalForm.text_ar = ''
+  devotionalForm.text_fa = ''
+  devotionalForm.source = ''
+  adminStore.toast('متن معنوی با موفقیت ثبت شد.', 'success')
+  await loadAll()
+}
+
+async function removeDevotional(id: string) {
+  await AdminApi.deleteDevotionalText(id)
+  await loadAll()
+}
+
+function collectionLabel(c: DevotionalTextItem['collection']) {
+  return c === 'sahifa' ? 'صحیفه سجادیه' : c === 'mafatih' ? 'مفاتیح الجنان' : 'نهج‌البلاغه'
+}
+
 onMounted(loadAll)
 </script>
 
@@ -278,7 +321,7 @@ onMounted(loadAll)
     </div>
 
     <!-- 2. Youth Hub Programs -->
-    <div v-if="adminStore.hasPermission('events.manage')" class="card" style="margin-bottom: 20px">
+    <div v-if="adminStore.hasPermission('youth.manage')" class="card" style="margin-bottom: 20px">
       <div class="sec-head">
         <div>
           <h3 style="margin: 0">۲. برنامه‌های بخش ویژه نوجوانان ({{ youthPrograms.length }})</h3>
@@ -323,7 +366,7 @@ onMounted(loadAll)
     </div>
 
     <!-- 3. Basij Hub Programs -->
-    <div v-if="adminStore.hasPermission('events.manage')" class="card" style="margin-bottom: 20px">
+    <div v-if="adminStore.hasPermission('basij.manage')" class="card" style="margin-bottom: 20px">
       <div class="sec-head">
         <div>
           <h3 style="margin: 0">۳. برنامه‌های پایگاه مقاومت بسیج مسجد ({{ basijPrograms.length }})</h3>
@@ -368,8 +411,11 @@ onMounted(loadAll)
     </div>
 
     <!-- 4. Program Enrollments -->
-    <div v-if="adminStore.hasPermission('registrations.manage')" class="card table-wrap" style="margin-bottom: 20px">
-      <h3 style="margin-top: 0">۴. اعلام آمادگی‌های ثبت‌شده برای نوجوانان و بسیج ({{ enrollments.length }})</h3>
+    <div v-if="adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage'])" class="card table-wrap" style="margin-bottom: 20px">
+      <div class="sec-head">
+        <h3 style="margin: 0">۴. اعلام آمادگی‌های ثبت‌شده برای نوجوانان و بسیج ({{ enrollments.length }})</h3>
+        <button class="btn btn-outline btn-sm" @click="downloadEnrollmentsExcel"><Download :size="14" /> خروجی اکسل (.xlsx)</button>
+      </div>
       <table>
         <thead><tr><th>کد پیگیری</th><th>بخش</th><th>برنامه</th><th>نام</th><th>موبایل</th><th>نوع کاربر</th></tr></thead>
         <tbody>
@@ -387,8 +433,8 @@ onMounted(loadAll)
     </div>
 
     <!-- 5. Daily Hadiths -->
-    <div v-if="adminStore.hasPermission('posts.manage')" class="card">
-      <h3 style="margin-top: 0">۵. کلام نور (حدیث روز صفحه اصلی)</h3>
+    <div v-if="adminStore.hasPermission('posts.manage')" class="card" style="margin-bottom: 20px">
+      <h3 style="margin-top: 0">۵. کلام نور (حدیث روز — تغییر خودکار در آغاز هر روز یا انتخاب دستی مدیر)</h3>
       <form class="grid-form" style="margin-bottom: 14px" @submit.prevent="addHadith">
         <div class="field"><label>متن عربی (اختیاری)</label><input v-model="hadithForm.text_ar" class="input" /></div>
         <div class="field"><label>منبع و نام معصوم (ع)</label><input v-model="hadithForm.source" class="input" placeholder="امام علی (ع) — نهج‌البلاغه" /></div>
@@ -397,12 +443,54 @@ onMounted(loadAll)
       </form>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>ترجمه فارسی</th><th>منبع</th><th>حذف</th></tr></thead>
+          <thead><tr><th>ترجمه فارسی</th><th>منبع</th><th>انتخاب امروز</th><th>حذف</th></tr></thead>
           <tbody>
             <tr v-for="h in hadiths" :key="h.id">
-              <td>{{ h.text_fa }}</td>
+              <td>
+                {{ h.text_fa }}
+                <span v-if="h.is_pinned_today" class="badge badge-green" style="margin-right: 6px">تنظیم‌شده برای امروز</span>
+              </td>
               <td>{{ h.source }}</td>
+              <td>
+                <button class="btn btn-sm" :class="h.is_pinned_today ? 'btn-accent' : 'btn-outline'" @click="pinHadithToday(h.id)">
+                  <Pin :size="13" /> {{ h.is_pinned_today ? 'برداشتن پین' : 'نمایش امروز' }}
+                </button>
+              </td>
               <td><button class="btn btn-danger btn-sm" @click="removeHadith(h.id)"><Trash2 :size="14" /></button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 6. Devotional Texts -->
+    <div v-if="adminStore.hasPermission('posts.manage')" class="card">
+      <h3 style="margin-top: 0">۶. صحیفه سجادیه، مفاتیح الجنان و نهج‌البلاغه ({{ devotionalTexts.length }})</h3>
+      <form class="grid-form" style="margin-bottom: 14px" @submit.prevent="addDevotional">
+        <div class="field">
+          <label>مجموعه</label>
+          <select v-model="devotionalForm.collection" class="select">
+            <option value="sahifa">صحیفه سجادیه</option>
+            <option value="mafatih">مفاتیح الجنان</option>
+            <option value="nahj">نهج‌البلاغه</option>
+          </select>
+        </div>
+        <div class="field"><label>عنوان فراز / دعا *</label><input v-model="devotionalForm.title" class="input" required /></div>
+        <div class="field"><label>دسته‌بندی</label><input v-model="devotionalForm.category" class="input" /></div>
+        <div class="field"><label>منبع</label><input v-model="devotionalForm.source" class="input" /></div>
+        <div class="field" style="grid-column: 1 / -1"><label>متن عربی (اختیاری)</label><textarea v-model="devotionalForm.text_ar" class="textarea" rows="2" dir="rtl" /></div>
+        <div class="field" style="grid-column: 1 / -1"><label>ترجمه / متن فارسی *</label><textarea v-model="devotionalForm.text_fa" class="textarea" rows="2" required /></div>
+        <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن به بخش قرآن و ادعیه</button></div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>کتاب</th><th>عنوان</th><th>دسته</th><th>حذف</th></tr></thead>
+          <tbody>
+            <tr v-for="d in devotionalTexts" :key="d.id">
+              <td><span class="badge">{{ collectionLabel(d.collection) }}</span></td>
+              <td><strong>{{ d.title }}</strong><div class="muted" style="font-size: 0.78rem">{{ d.source }}</div></td>
+              <td>{{ d.category }}</td>
+              <td><button class="btn btn-danger btn-sm" @click="removeDevotional(d.id)"><Trash2 :size="14" /></button></td>
             </tr>
           </tbody>
         </table>
