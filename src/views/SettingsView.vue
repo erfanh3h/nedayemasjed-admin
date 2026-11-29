@@ -415,7 +415,7 @@ async function saveSettings() {
 
 .check-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
   font-size: 0.87rem;
 }
@@ -435,6 +435,8 @@ async function saveSettings() {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   margin-bottom: 12px;
 }
 
@@ -444,5 +446,11 @@ async function saveSettings() {
   gap: 8px;
   margin-bottom: 8px;
   align-items: center;
+}
+
+@media (max-width: 640px) {
+  .join-field-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

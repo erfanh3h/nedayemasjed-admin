@@ -525,4 +525,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
     padding: 3px;
   }
 }
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 0 12px;
+    height: 56px;
+  }
+  .content-area {
+    padding: 14px 12px 28px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
 </style>
