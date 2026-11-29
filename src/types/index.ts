@@ -82,6 +82,7 @@ export interface SiteSettings {
   contact: {
     address: string
     phone: string
+    mobile: string
     email: string
     eitaa_id: string
     eitaa_channel_url: string
@@ -118,6 +119,14 @@ export interface SiteSettings {
     zikr_title: string
     zikr_phrase: string
     zikr_goal: number
+    quran_enabled: boolean
+    quran_translation: 'fa.makarem' | 'fa.ansarian'
+    quran_default_surah: number
+    quran_show_audio: boolean
+    youth_enabled: boolean
+    youth_title: string
+    youth_subtitle: string
+    youth_age_range: string
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
@@ -239,6 +248,44 @@ export interface FaqItem {
   is_published: boolean
   is_featured: boolean
   created_at: string
+}
+
+export interface MosqueFigureItem {
+  id: string
+  full_name: string
+  role_title: string
+  bio: string
+  photo_url: string
+  phone: string
+  mobile: string
+  eitaa_id: string
+  office_hours: string
+  is_active: boolean
+  show_on_home: boolean
+  order: number
+}
+
+export interface YouthProgramItem {
+  id: string
+  title: string
+  category: string
+  description: string
+  schedule: string
+  mentor_name: string
+  badge: string
+  cover_image_url: string
+  action_label: string
+  action_url: string
+  is_active: boolean
+  order: number
+}
+
+export interface HadithItem {
+  id: string
+  text_ar: string
+  text_fa: string
+  source: string
+  is_active: boolean
 }
 
 export interface MediaItem {

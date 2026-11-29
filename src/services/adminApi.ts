@@ -5,7 +5,9 @@ import type {
   EventItem,
   EventRegistrationItem,
   FaqItem,
+  HadithItem,
   MediaItem,
+  MosqueFigureItem,
   PaymentItem,
   PermissionMeta,
   PostItem,
@@ -14,6 +16,7 @@ import type {
   RoleDefinition,
   SiteSettings,
   SubmissionItem,
+  YouthProgramItem,
 } from '../types'
 
 const TOKEN_KEY = 'nedayemasjed_admin_token'
@@ -200,6 +203,40 @@ export class AdminApi {
   }
   static deleteFaq(id: string): Promise<void> {
     return this.request(`/api/admin/faqs/${id}`, { method: 'DELETE' })
+  }
+  // Figures, Youth Programs & Hadiths
+  static getFigures(): Promise<{ items: MosqueFigureItem[] }> {
+    return this.request('/api/admin/figures')
+  }
+  static createFigure(body: Partial<MosqueFigureItem>): Promise<MosqueFigureItem> {
+    return this.request('/api/admin/figures', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateFigure(id: string, body: Partial<MosqueFigureItem>): Promise<MosqueFigureItem> {
+    return this.request(`/api/admin/figures/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteFigure(id: string): Promise<void> {
+    return this.request(`/api/admin/figures/${id}`, { method: 'DELETE' })
+  }
+  static getYouthPrograms(): Promise<{ items: YouthProgramItem[] }> {
+    return this.request('/api/admin/youth')
+  }
+  static createYouthProgram(body: Partial<YouthProgramItem>): Promise<YouthProgramItem> {
+    return this.request('/api/admin/youth', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateYouthProgram(id: string, body: Partial<YouthProgramItem>): Promise<YouthProgramItem> {
+    return this.request(`/api/admin/youth/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteYouthProgram(id: string): Promise<void> {
+    return this.request(`/api/admin/youth/${id}`, { method: 'DELETE' })
+  }
+  static getHadiths(): Promise<{ items: HadithItem[] }> {
+    return this.request('/api/admin/hadiths')
+  }
+  static createHadith(body: Partial<HadithItem>): Promise<HadithItem> {
+    return this.request('/api/admin/hadiths', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static deleteHadith(id: string): Promise<void> {
+    return this.request(`/api/admin/hadiths/${id}`, { method: 'DELETE' })
   }
   static getRoles(): Promise<{ roles: RoleDefinition[]; permissions: PermissionMeta[] }> {
     return this.request('/api/admin/roles')

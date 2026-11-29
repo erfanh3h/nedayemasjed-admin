@@ -13,6 +13,7 @@ import {
   Newspaper,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Wallet,
   X,
@@ -30,7 +31,8 @@ const allNavItems = [
   { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
   { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view'] },
   { to: '/media', label: 'کتابخانه رسانه سرور', icon: Image, perms: ['media.manage'] },
-  { to: '/community', label: 'اعضا و پیام‌های مهمان', icon: MessageSquare, perms: ['submissions.manage', 'users.manage'] },
+  { to: '/figures-youth', label: 'مسئولین، نوجوانان و حدیث', icon: Sparkles, perms: ['submissions.manage', 'events.manage', 'posts.manage'] },
+  { to: '/community', label: 'اعضا، سوالات و پیام‌ها', icon: MessageSquare, perms: ['submissions.manage', 'users.manage'] },
   { to: '/system', label: 'مدیران، امنیت و بکاپ', icon: ShieldCheck, perms: [] },
 ]
 

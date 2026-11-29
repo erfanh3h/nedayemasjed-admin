@@ -213,19 +213,39 @@ async function saveSettings() {
         </div>
 
         <div class="card">
-          <h3 style="margin-top: 0">۷. اطلاعات کانال ایتا و صلوات‌شمار جمعی</h3>
+          <h3 style="margin-top: 0">۷. اطلاعات تماس، ایتا، قرآن و باشگاه نوجوانان</h3>
           <div class="grid-2">
-            <div class="field"><label>آیدی ایتا</label><input v-model="settings.contact.eitaa_id" class="input" dir="ltr" /></div>
-            <div class="field"><label>لینک کانال ایتا</label><input v-model="settings.contact.eitaa_channel_url" class="input" dir="ltr" /></div>
             <div class="field"><label>آدرس مسجد</label><input v-model="settings.contact.address" class="input" /></div>
-            <div class="field"><label>تلفن تماس</label><input v-model="settings.contact.phone" class="input" dir="ltr" /></div>
+            <div class="field"><label>تلفن ثابت</label><input v-model="settings.contact.phone" class="input" dir="ltr" /></div>
+            <div class="field"><label>شماره موبایل ارتباطی</label><input v-model="settings.contact.mobile" class="input" dir="ltr" /></div>
+            <div class="field"><label>ایمیل</label><input v-model="settings.contact.email" class="input" dir="ltr" /></div>
+            <div class="field"><label>لینک کانال ایتا (آیکون فوتر)</label><input v-model="settings.contact.eitaa_channel_url" class="input" dir="ltr" /></div>
+            <div class="field"><label>متن کپی‌رایت فوتر</label><input v-model="settings.contact.footer_text" class="input" /></div>
           </div>
+
           <div class="grid-2" style="margin-top: 14px">
+            <div class="field"><label>عنوان بخش نوجوانان</label><input v-model="settings.features.youth_title" class="input" /></div>
+            <div class="field"><label>بازه سنی نوجوانان</label><input v-model="settings.features.youth_age_range" class="input" /></div>
+            <div class="field" style="grid-column: 1 / -1"><label>توضیح صفحه نوجوانان</label><input v-model="settings.features.youth_subtitle" class="input" /></div>
+            <div class="field">
+              <label>ترجمه پیش‌فرض قرآن</label>
+              <select v-model="settings.features.quran_translation" class="select">
+                <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
+                <option value="fa.ansarian">استاد حسین انصاریان</option>
+              </select>
+            </div>
+            <div class="field"><label>سوره پیش‌فرض قرآن (۱ تا ۱۱۴)</label><input v-model.number="settings.features.quran_default_surah" type="number" min="1" max="114" class="input" /></div>
             <div class="field"><label>عنوان صلوات‌شمار</label><input v-model="settings.features.zikr_title" class="input" /></div>
             <div class="field"><label>هدف عددی صلوات</label><input v-model.number="settings.features.zikr_goal" type="number" class="input" /></div>
             <div class="field" style="grid-column: 1 / -1"><label>متن ذکر</label><input v-model="settings.features.zikr_phrase" class="input" /></div>
           </div>
-          <p class="muted" style="margin-top: 12px">نکته: اوقات شرعی به صورت خودکار بر اساس محاسبات نجومی استان انتخابی کاربر (پیش‌فرض: قم) نمایش داده می‌شود و نیازی به تنظیم دستی در پنل ندارد.</p>
+
+          <div class="check-list" style="margin-top: 12px">
+            <label><input v-model="settings.features.quran_enabled" type="checkbox" /> فعال‌سازی بخش قرآن آنلاین</label>
+            <label><input v-model="settings.features.quran_show_audio" type="checkbox" /> نمایش صوت تلاوت آیات قرآن</label>
+            <label><input v-model="settings.features.youth_enabled" type="checkbox" /> فعال‌سازی بخش نوجوانان در بالای سایت</label>
+          </div>
+          <p class="muted" style="margin-top: 10px">نکته: اوقات شرعی به صورت خودکار بر اساس محاسبات نجومی استان انتخابی کاربر (پیش‌فرض: قم) نمایش داده می‌شود.</p>
         </div>
       </div>
     </div>
