@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Edit3, Eye, Newspaper, Pin, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { PostItem } from '../types'
 
 const posts = ref<PostItem[]>([])
+const loading = ref(true)
 const showForm = ref(false)
 const editingId = ref<string | null>(null)
+const searchQuery = ref('')
+const categoryFilter = ref('')
+const statusFilter = ref('')
 
 const form = reactive({
   title: '',
@@ -16,11 +20,37 @@ const form = reactive({
   content: '',
   category: 'news' as PostItem['category'],
   cover_image_url: '',
-  eitaa_message_url: 'https://eitaa.com/nedayemasjed',
-  tags_text: '',
+  eitaa_message_url: '',
   is_pinned: false,
   is_published: true,
   show_in_header: false,
+})
+
+const categoryLabels: Record<string, string> = {
+  news: 'اخبار',
+  announcement: 'اطلاعیه',
+  cultural: 'فرهنگی',
+  speech: 'سخنرانی',
+  eitaa: 'بازنشر ایتا',
+}
+
+function catLabel(cat: string) {
+  return categoryLabels[cat] || cat
+}
+
+function fmt(n: number) {
+  return new Intl.NumberFormat('fa-IR').format(n || 0)
+}
+
+const filteredPosts = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return posts.value.filter((p) => {
+    if (categoryFilter.value && p.category !== categoryFilter.value) return false
+    if (statusFilter.value === 'published' && !p.is_published) return false
+    if (statusFilter.value === 'draft' && p.is_published) return false
+    if (!q) return true
+    return p.title.toLowerCase().includes(q) || (p.summary || '').toLowerCase().includes(q)
+  })
 })
 
 function reset() {
@@ -30,8 +60,7 @@ function reset() {
   form.content = ''
   form.category = 'news'
   form.cover_image_url = ''
-  form.eitaa_message_url = 'https://eitaa.com/nedayemasjed'
-  form.tags_text = ''
+  form.eitaa_message_url = ''
   form.is_pinned = false
   form.is_published = true
   form.show_in_header = false
@@ -45,7 +74,6 @@ function startEdit(p: PostItem) {
   form.category = p.category
   form.cover_image_url = p.cover_image_url
   form.eitaa_message_url = p.eitaa_message_url
-  form.tags_text = (p.tags || []).join('، ')
   form.is_pinned = p.is_pinned
   form.is_published = p.is_published
   form.show_in_header = Boolean(p.show_in_header)
@@ -53,7 +81,12 @@ function startEdit(p: PostItem) {
 }
 
 async function loadPosts() {
-  posts.value = (await AdminApi.getPosts()).items
+  loading.value = true
+  try {
+    posts.value = (await AdminApi.getPosts()).items
+  } finally {
+    loading.value = false
+  }
 }
 
 async function savePost() {
@@ -64,7 +97,6 @@ async function savePost() {
     category: form.category,
     cover_image_url: form.cover_image_url,
     eitaa_message_url: form.eitaa_message_url,
-    tags: form.tags_text.split(/[،,]/).map((s) => s.trim()).filter(Boolean),
     is_pinned: form.is_pinned,
     is_published: form.is_published,
     show_in_header: form.show_in_header,
@@ -93,15 +125,35 @@ onMounted(loadPosts)
 <template>
   <AdminLayout>
     <div class="page-head">
-      <h1 style="margin: 0">مدیریت اخبار، اطلاعیه‌ها و بازنشر ایتا</h1>
-      <button class="btn btn-accent" @click="reset(); showForm = !showForm">
-        <Plus :size="16" /> {{ showForm ? 'بستن' : 'مطلب جدید' }}
-      </button>
+      <div>
+        <h1 class="page-title">اخبار، اطلاعیه‌ها و بازنشر ایتا</h1>
+        <p class="page-subtitle">مدیریت انتشار مطالب، پین صفحه اصلی و اعلان‌های هدر سایت</p>
+      </div>
+      <div class="page-actions">
+        <button
+          type="button"
+          class="btn"
+          :class="showForm ? 'btn-outline' : 'btn-accent'"
+          @click="reset(); showForm = !showForm"
+        >
+          <X v-if="showForm" :size="16" />
+          <Plus v-else :size="16" />
+          <span>{{ showForm ? 'بستن فرم' : 'مطلب جدید' }}</span>
+        </button>
+      </div>
     </div>
 
-    <div v-if="showForm" class="card" style="margin-bottom: 20px">
+    <div v-if="showForm" class="card form-panel">
+      <div class="card-header">
+        <h2 class="card-title">{{ editingId ? 'ویرایش مطلب' : 'انتشار مطلب جدید' }}</h2>
+        <button type="button" class="btn btn-ghost btn-sm" @click="showForm = false; reset()">انصراف</button>
+      </div>
+
       <form class="form-grid" @submit.prevent="savePost">
-        <div class="field"><label>عنوان *</label><input v-model="form.title" class="input" required /></div>
+        <div class="field">
+          <label>عنوان مطلب *</label>
+          <input v-model="form.title" class="input" placeholder="عنوان خبر یا اطلاعیه..." required />
+        </div>
         <div class="field">
           <label>دسته‌بندی</label>
           <select v-model="form.category" class="select">
@@ -112,40 +164,172 @@ onMounted(loadPosts)
             <option value="eitaa">بازنشر ایتا</option>
           </select>
         </div>
-        <div class="field"><label>لینک تصویر کاور</label><input v-model="form.cover_image_url" class="input" dir="ltr" /></div>
-        <div class="field"><label>لینک پیام ایتا</label><input v-model="form.eitaa_message_url" class="input" dir="ltr" /></div>
-        <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
-        <div class="field" style="grid-column: 1 / -1"><label>متن کامل *</label><textarea v-model="form.content" class="textarea" rows="5" required /></div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 16px; flex-wrap: wrap">
-          <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.is_published" type="checkbox" /> منتشرشده</label>
-          <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.is_pinned" type="checkbox" /> سنجاق در صفحه اصلی</label>
-          <label style="display: flex; align-items: center; gap: 6px"><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر اصلی سایت</label>
+        <div class="field">
+          <label>لینک تصویر کاور</label>
+          <input v-model="form.cover_image_url" class="input" dir="ltr" placeholder="/media/..." />
         </div>
-        <div><button type="submit" class="btn btn-primary">ذخیره مطلب</button></div>
+        <div class="field">
+          <label>لینک پیام ایتا (اختیاری)</label>
+          <input v-model="form.eitaa_message_url" class="input" dir="ltr" placeholder="https://eitaa.com/..." />
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <label>خلاصه خبر</label>
+          <input v-model="form.summary" class="input" placeholder="توضیح کوتاه برای کارت‌های پیش‌نمایش" />
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <label>متن کامل *</label>
+          <textarea v-model="form.content" class="textarea" rows="5" placeholder="متن کامل خبر یا اطلاعیه..." required />
+        </div>
+        <div class="check-row" style="grid-column: 1 / -1">
+          <label class="check-item"><input v-model="form.is_published" type="checkbox" /> <span>منتشرشده</span></label>
+          <label class="check-item"><input v-model="form.is_pinned" type="checkbox" /> <span>سنجاق در صفحه اصلی</span></label>
+          <label class="check-item"><input v-model="form.show_in_header" type="checkbox" /> <span>نمایش در نوار برگزیده‌های هدر</span></label>
+        </div>
+        <div style="grid-column: 1 / -1; display: flex; gap: 10px">
+          <button type="submit" class="btn btn-primary">{{ editingId ? 'ذخیره تغییرات' : 'انتشار مطلب' }}</button>
+          <button type="button" class="btn btn-outline" @click="showForm = false; reset()">بستن</button>
+        </div>
       </form>
     </div>
 
-    <div class="card table-wrap">
-      <table>
-        <thead><tr><th>عنوان</th><th>دسته</th><th>بازدید</th><th>وضعیت</th><th>عملیات</th></tr></thead>
-        <tbody>
-          <tr v-for="p in posts" :key="p.id">
-            <td><strong>{{ p.title }}</strong></td>
-            <td><span class="badge">{{ p.category }}</span></td>
-            <td>{{ p.views_count }}</td>
-            <td><span class="badge" :class="p.is_published ? 'badge-green' : 'badge-red'">{{ p.is_published ? 'منتشر' : 'پیش‌نویس' }}</span></td>
-            <td style="display: flex; gap: 6px">
-              <button class="btn btn-outline btn-sm" @click="startEdit(p)">ویرایش</button>
-              <button class="btn btn-danger btn-sm" @click="removePost(p.id)"><Trash2 :size="14" /></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="card">
+      <div class="toolbar">
+        <div class="search-box">
+          <Search :size="15" class="search-icon" />
+          <input v-model="searchQuery" class="input" placeholder="جستجو در عنوان یا خلاصه مطالب..." />
+        </div>
+        <div class="toolbar-group">
+          <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
+            <option value="">همه دسته‌ها</option>
+            <option value="news">اخبار</option>
+            <option value="announcement">اطلاعیه</option>
+            <option value="cultural">فرهنگی</option>
+            <option value="speech">سخنرانی</option>
+            <option value="eitaa">بازنشر ایتا</option>
+          </select>
+          <select v-model="statusFilter" class="select" style="width: auto; min-width: 135px">
+            <option value="">همه وضعیت‌ها</option>
+            <option value="published">منتشرشده</option>
+            <option value="draft">پیش‌نویس</option>
+          </select>
+          <span class="muted tabular">{{ fmt(filteredPosts.length) }} مورد</span>
+        </div>
+      </div>
+
+      <div v-if="loading" style="display: flex; flex-direction: column; gap: 10px">
+        <div v-for="i in 4" :key="i" class="skeleton" style="height: 48px" />
+      </div>
+
+      <div v-else-if="filteredPosts.length === 0" class="empty-box">
+        <Newspaper :size="28" class="muted" />
+        <div class="empty-box-title">مطلبی با این مشخصات یافت نشد</div>
+        <p class="muted" style="margin: 0">فیلترها را پاک کنید یا نخستین خبر مسجد را منتشر نمایید.</p>
+      </div>
+
+      <div v-else class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>عنوان مطلب</th>
+              <th>دسته‌بندی</th>
+              <th>بازدید</th>
+              <th>وضعیت</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in filteredPosts" :key="p.id">
+              <td>
+                <div class="title-cell">
+                  <strong>{{ p.title }}</strong>
+                  <span v-if="p.is_pinned" class="pin-tag"><Pin :size="12" /> سنجاق‌شده</span>
+                </div>
+                <div v-if="p.summary" class="muted text-sm summary-trim">{{ p.summary }}</div>
+              </td>
+              <td><span class="badge badge-neutral">{{ catLabel(p.category) }}</span></td>
+              <td class="tabular">
+                <span class="views-cell"><Eye :size="14" /> {{ fmt(p.views_count) }}</span>
+              </td>
+              <td>
+                <span class="badge" :class="p.is_published ? 'badge-green' : 'badge-red'">
+                  {{ p.is_published ? 'منتشرشده' : 'پیش‌نویس' }}
+                </span>
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-outline btn-sm" @click="startEdit(p)">
+                    <Edit3 :size="14" />
+                    <span>ویرایش</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-sm btn-icon"
+                    :aria-label="`حذف ${p.title}`"
+                    title="حذف مطلب"
+                    @click="removePost(p.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </AdminLayout>
 </template>
 
 <style scoped>
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.check-row {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+.check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.title-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.summary-trim {
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.views-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 </style>

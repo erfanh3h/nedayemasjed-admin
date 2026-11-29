@@ -1,24 +1,71 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Download } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import {
+  ArrowUpLeft,
+  CalendarCheck2,
+  CreditCard,
+  Download,
+  Inbox,
+  RefreshCw,
+  TrendingUp,
+  Users,
+  Wallet,
+} from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { ReportsOverview } from '../types'
 
 const loading = ref(true)
+const errorMsg = ref('')
 const report = ref<ReportsOverview | null>(null)
 
 function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
 }
 
+function fmtShortToman(n: number) {
+  const val = n || 0
+  if (val >= 1_000_000) {
+    const m = val / 1_000_000
+    return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(m)} م`
+  }
+  if (val >= 1_000) {
+    return `${new Intl.NumberFormat('fa-IR').format(Math.round(val / 1_000))} هـ`
+  }
+  return fmt(val)
+}
+
+const paymentActorTotal = computed(() => {
+  if (!report.value) return 0
+  return (report.value.actor_breakdown.payments.user || 0) + (report.value.actor_breakdown.payments.guest || 0)
+})
+
+const regActorTotal = computed(() => {
+  if (!report.value) return 0
+  return (report.value.actor_breakdown.registrations.user || 0) + (report.value.actor_breakdown.registrations.guest || 0)
+})
+
+function sharePct(part: number, total: number) {
+  if (!total) return 0
+  return Math.round((part / total) * 100)
+}
+
+const maxDailyRevenue = computed(() => {
+  const rows = report.value?.daily_revenue || []
+  return Math.max(1, ...rows.map((d) => d.amount_toman || 0))
+})
+
 async function loadData() {
   loading.value = true
+  errorMsg.value = ''
   try {
     report.value = await AdminApi.getReportsOverview()
   } catch (err) {
-    adminStore.toast(err instanceof Error ? err.message : 'خطا در دریافت گزارش', 'error')
+    const msg = err instanceof Error ? err.message : 'خطا در دریافت گزارش'
+    errorMsg.value = msg
+    adminStore.toast(msg, 'error')
   } finally {
     loading.value = false
   }
@@ -35,101 +82,527 @@ onMounted(loadData)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 style="margin: 0">داشبورد و گزارش‌های تحلیلی</h1>
-        <p class="muted" style="margin: 4px 0 0">نمای کلی مشارکت‌های مالی، کاربران عضو، مهمان‌ها و رویدادها</p>
+        <h1 class="page-title">داشبورد و گزارش‌های تحلیلی</h1>
+        <p class="page-subtitle">نمای یکپارچه مشارکت‌های مالی، ثبت‌نام رویدادها، کاربران و پیام‌های جدید</p>
       </div>
-      <button v-if="adminStore.hasPermission('reports.export')" class="btn btn-accent" @click="downloadExcel">
-        <Download :size="16" /> خروجی اکسل پرداخت‌ها (XLSX)
+      <div class="page-actions">
+        <button type="button" class="btn btn-outline btn-sm" :disabled="loading" @click="loadData">
+          <RefreshCw :size="15" :class="{ spin: loading }" />
+          <span>بروزرسانی</span>
+        </button>
+        <button
+          v-if="adminStore.hasPermission('reports.export')"
+          type="button"
+          class="btn btn-accent"
+          @click="downloadExcel"
+        >
+          <Download :size="16" />
+          <span>خروجی اکسل پرداخت‌ها</span>
+        </button>
+      </div>
+    </div>
+
+    <div v-if="loading" class="skeleton-stack">
+      <div class="grid-kpis">
+        <div v-for="i in 5" :key="i" class="skeleton" style="height: 112px" />
+      </div>
+      <div class="grid-2" style="margin-top: 20px">
+        <div class="skeleton" style="height: 240px" />
+        <div class="skeleton" style="height: 240px" />
+      </div>
+    </div>
+
+    <div v-else-if="errorMsg" class="card empty-box">
+      <div class="empty-box-title">خطا در دریافت داده‌های داشبورد</div>
+      <p class="muted" style="margin: 0">{{ errorMsg }}</p>
+      <button type="button" class="btn btn-primary btn-sm" style="margin-top: 8px" @click="loadData">
+        تلاش مجدد
       </button>
     </div>
 
-    <div v-if="loading" class="card">در حال دریافت آمار...</div>
     <template v-else-if="report">
-      <div class="grid-kpis">
-        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi">
-          <span class="muted">کل درآمد و نذورات تاییدشده</span>
-          <strong>{{ fmt(report.kpis.total_revenue_toman) }} تومان</strong>
+      <!-- KPI Strip -->
+      <section class="grid-kpis" aria-label="شاخص‌های کلیدی">
+        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">کل نذورات و درآمد تاییدشده</span>
+            <span class="kpi-icon kpi-icon-accent"><Wallet :size="17" /></span>
+          </div>
+          <div class="kpi-value tabular">{{ fmt(report.kpis.total_revenue_toman) }} <span class="kpi-unit">تومان</span></div>
+          <RouterLink to="/finance" class="kpi-link">
+            <span>مدیریت نذورات و فیش‌ها</span>
+            <ArrowUpLeft :size="14" />
+          </RouterLink>
         </div>
-        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi">
-          <span class="muted">تراکنش‌های موفق</span>
-          <strong>{{ fmt(report.kpis.paid_transactions_count) }}</strong>
-        </div>
-        <div class="card kpi">
-          <span class="muted">ثبت‌نام‌های تاییدشده رویدادها</span>
-          <strong>{{ fmt(report.kpis.confirmed_registrations_count) }}</strong>
-        </div>
-        <div class="card kpi">
-          <span class="muted">کاربران عضو</span>
-          <strong>{{ fmt(report.kpis.users_count) }}</strong>
-        </div>
-        <div class="card kpi">
-          <span class="muted">پیام‌های جدید مهمان/کاربر</span>
-          <strong>{{ fmt(report.kpis.new_submissions_count) }}</strong>
-        </div>
-      </div>
 
-      <div class="grid-2" style="margin-top: 20px">
+        <div v-if="adminStore.hasPermission('reports.view')" class="card kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">تراکنش‌های موفق</span>
+            <span class="kpi-icon kpi-icon-primary"><CreditCard :size="17" /></span>
+          </div>
+          <div class="kpi-value tabular">{{ fmt(report.kpis.paid_transactions_count) }}</div>
+          <span class="kpi-hint">پرداخت تاییدشده در سامانه</span>
+        </div>
+
+        <div class="card kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">ثبت‌نام‌های تاییدشده رویداد</span>
+            <span class="kpi-icon kpi-icon-info"><CalendarCheck2 :size="17" /></span>
+          </div>
+          <div class="kpi-value tabular">{{ fmt(report.kpis.confirmed_registrations_count) }}</div>
+          <RouterLink to="/events" class="kpi-link">
+            <span>مشاهده رویدادها</span>
+            <ArrowUpLeft :size="14" />
+          </RouterLink>
+        </div>
+
+        <div class="card kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">کاربران عضو وب‌سایت</span>
+            <span class="kpi-icon kpi-icon-primary"><Users :size="17" /></span>
+          </div>
+          <div class="kpi-value tabular">{{ fmt(report.kpis.users_count) }}</div>
+          <RouterLink to="/community" class="kpi-link">
+            <span>فهرست اعضا</span>
+            <ArrowUpLeft :size="14" />
+          </RouterLink>
+        </div>
+
+        <div class="card kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">پیام‌های جدید در انتظار بررسی</span>
+            <span class="kpi-icon kpi-icon-accent"><Inbox :size="17" /></span>
+          </div>
+          <div class="kpi-value tabular">{{ fmt(report.kpis.new_submissions_count) }}</div>
+          <RouterLink to="/community" class="kpi-link">
+            <span>پاسخگویی به پیام‌ها</span>
+            <ArrowUpLeft :size="14" />
+          </RouterLink>
+        </div>
+      </section>
+
+      <!-- Middle Row: Actor Breakdown & Campaign Progress -->
+      <section class="grid-2" style="margin-top: 20px">
         <div class="card">
-          <h3 style="margin-top: 0">تفکیک مشارکت عضو در برابر مهمان</h3>
-          <div class="stat-row">
-            <span>پرداخت‌های کاربران عضو:</span>
-            <span class="badge badge-green">{{ fmt(report.actor_breakdown.payments.user) }}</span>
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">تفکیک مشارکت اعضا در برابر مهمانان</h2>
+              <p class="card-desc">مقایسه سهم کاربران عضو و مهمان در پرداخت‌ها و ثبت‌نام‌ها</p>
+            </div>
           </div>
-          <div class="stat-row">
-            <span>پرداخت‌های کاربران مهمان:</span>
-            <span class="badge">{{ fmt(report.actor_breakdown.payments.guest) }}</span>
+
+          <div class="ratio-block">
+            <div class="ratio-meta">
+              <span class="ratio-heading">تراکنش‌های پرداخت</span>
+              <span class="muted tabular">مجموع: {{ fmt(paymentActorTotal) }} مورد</span>
+            </div>
+            <div class="ratio-track" role="img" aria-label="نسبت پرداخت اعضا به مهمانان">
+              <div
+                class="ratio-seg ratio-primary"
+                :style="{ width: `${sharePct(report.actor_breakdown.payments.user, paymentActorTotal)}%` }"
+              />
+              <div
+                class="ratio-seg ratio-accent"
+                :style="{ width: `${sharePct(report.actor_breakdown.payments.guest, paymentActorTotal)}%` }"
+              />
+            </div>
+            <div class="ratio-legend">
+              <div class="legend-item">
+                <span class="legend-swatch swatch-primary" />
+                <span>کاربران عضو: <strong class="tabular">{{ fmt(report.actor_breakdown.payments.user) }}</strong> ({{ sharePct(report.actor_breakdown.payments.user, paymentActorTotal) }}٪)</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-swatch swatch-accent" />
+                <span>کاربران مهمان: <strong class="tabular">{{ fmt(report.actor_breakdown.payments.guest) }}</strong> ({{ sharePct(report.actor_breakdown.payments.guest, paymentActorTotal) }}٪)</span>
+              </div>
+            </div>
           </div>
-          <div class="stat-row">
-            <span>ثبت‌نام رویداد (اعضا):</span>
-            <span class="badge badge-blue">{{ fmt(report.actor_breakdown.registrations.user) }}</span>
-          </div>
-          <div class="stat-row">
-            <span>ثبت‌نام رویداد (مهمان):</span>
-            <span class="badge">{{ fmt(report.actor_breakdown.registrations.guest) }}</span>
+
+          <div class="ratio-block" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-subtle)">
+            <div class="ratio-meta">
+              <span class="ratio-heading">ثبت‌نام رویدادها</span>
+              <span class="muted tabular">مجموع: {{ fmt(regActorTotal) }} نفر</span>
+            </div>
+            <div class="ratio-track" role="img" aria-label="نسبت ثبت‌نام اعضا به مهمانان">
+              <div
+                class="ratio-seg ratio-info"
+                :style="{ width: `${sharePct(report.actor_breakdown.registrations.user, regActorTotal)}%` }"
+              />
+              <div
+                class="ratio-seg ratio-accent"
+                :style="{ width: `${sharePct(report.actor_breakdown.registrations.guest, regActorTotal)}%` }"
+              />
+            </div>
+            <div class="ratio-legend">
+              <div class="legend-item">
+                <span class="legend-swatch swatch-info" />
+                <span>اعضا: <strong class="tabular">{{ fmt(report.actor_breakdown.registrations.user) }}</strong> ({{ sharePct(report.actor_breakdown.registrations.user, regActorTotal) }}٪)</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-swatch swatch-accent" />
+                <span>مهمانان: <strong class="tabular">{{ fmt(report.actor_breakdown.registrations.guest) }}</strong> ({{ sharePct(report.actor_breakdown.registrations.guest, regActorTotal) }}٪)</span>
+              </div>
+            </div>
           </div>
         </div>
 
         <div v-if="adminStore.hasPermission('reports.view')" class="card">
-          <h3 style="margin-top: 0">پیشرفت پویش‌های نذورات</h3>
-          <div v-for="c in report.campaigns" :key="c.id" style="margin-bottom: 12px">
-            <div style="display: flex; justify-content: space-between; font-size: 0.86rem">
-              <span>{{ c.title }}</span>
-              <span>{{ fmt(c.collected_amount_toman) }} تومان ({{ c.progress_percent }}%)</span>
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">پیشرفت پویش‌های نذورات</h2>
+              <p class="card-desc">درصد تحقق اهداف مالی پویش‌های فعال و غیرفعال</p>
             </div>
-            <div class="bar-bg"><div class="bar-fg" :style="{ width: `${c.progress_percent}%` }" /></div>
+            <RouterLink to="/finance" class="btn btn-outline btn-sm">مدیریت پویش‌ها</RouterLink>
+          </div>
+
+          <div v-if="!report.campaigns.length" class="empty-box" style="padding: 24px">
+            <span class="muted">هنوز پویشی تعریف نشده است.</span>
+          </div>
+
+          <div v-else class="camp-list">
+            <div v-for="c in report.campaigns" :key="c.id" class="camp-item">
+              <div class="camp-top">
+                <span class="camp-name">{{ c.title }}</span>
+                <span class="camp-pct tabular">{{ c.progress_percent }}٪</span>
+              </div>
+              <div class="bar-bg">
+                <div class="bar-fg" :style="{ width: `${Math.min(100, c.progress_percent)}%` }" />
+              </div>
+              <div class="camp-sub tabular">
+                <span>جمع‌آوری‌شده: <strong>{{ fmt(c.collected_amount_toman) }}</strong> تومان</span>
+                <span v-if="c.goal_amount_toman">هدف: {{ fmt(c.goal_amount_toman) }} تومان</span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div v-if="adminStore.hasPermission('reports.view')" class="card" style="margin-top: 20px">
-        <h3 style="margin-top: 0">گزارش مالی روزانه</h3>
-        <div class="table-wrap">
+      <!-- Daily Revenue Chart & Table -->
+      <section v-if="adminStore.hasPermission('reports.view')" class="card" style="margin-top: 20px">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">
+              <TrendingUp :size="17" />
+              <span>روند و گزارش مالی روزانه</span>
+            </h2>
+            <p class="card-desc">تجمیع تراکنش‌های تاییدشده به تفکیک روز</p>
+          </div>
+          <span class="muted tabular">{{ fmt(report.daily_revenue.length) }} روز دارای تراکنش</span>
+        </div>
+
+        <div v-if="report.daily_revenue.length" class="chart-bars" aria-label="نمودار میله‌ای درآمد روزانه">
+          <div
+            v-for="d in report.daily_revenue.slice(-14)"
+            :key="d.date"
+            class="chart-col"
+            :title="`${d.date}: ${fmt(d.amount_toman)} تومان (${fmt(d.count)} تراکنش)`"
+          >
+            <div class="chart-val tabular">{{ fmtShortToman(d.amount_toman) }}</div>
+            <div class="chart-bar-wrap">
+              <div
+                class="chart-bar"
+                :style="{ height: `${Math.max(8, Math.round((d.amount_toman / maxDailyRevenue) * 100))}%` }"
+              />
+            </div>
+            <div class="chart-date tabular" dir="ltr">{{ d.date.slice(5) }}</div>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 12px">
           <table>
             <thead>
-              <tr><th>تاریخ</th><th>تعداد تراکنش</th><th>مجموع مبلغ (تومان)</th></tr>
+              <tr>
+                <th>تاریخ</th>
+                <th>تعداد تراکنش</th>
+                <th>مجموع مبلغ (تومان)</th>
+              </tr>
             </thead>
             <tbody>
               <tr v-for="d in report.daily_revenue" :key="d.date">
-                <td dir="ltr">{{ d.date }}</td>
-                <td>{{ fmt(d.count) }}</td>
-                <td>{{ fmt(d.amount_toman) }}</td>
+                <td dir="ltr" class="tabular">{{ d.date }}</td>
+                <td class="tabular">{{ fmt(d.count) }} مورد</td>
+                <td class="tabular"><strong>{{ fmt(d.amount_toman) }}</strong> تومان</td>
               </tr>
               <tr v-if="report.daily_revenue.length === 0">
-                <td colspan="3" class="muted">هنوز تراکنش تاییدشده‌ای ثبت نشده است.</td>
+                <td colspan="3">
+                  <div class="empty-box" style="padding: 24px">
+                    <span class="muted">هنوز تراکنش تاییدشده‌ای ثبت نشده است.</span>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </template>
   </AdminLayout>
 </template>
 
 <style scoped>
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
-.kpi { display: flex; flex-direction: column; gap: 6px; }
-.kpi strong { font-size: 1.35rem; color: var(--accent); }
-.stat-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
-.bar-bg { height: 8px; background: var(--bg-input); border-radius: 99px; margin-top: 6px; overflow: hidden; }
-.bar-fg { height: 100%; background: var(--primary); }
+.spin {
+  animation: spin-anim 0.8s linear infinite;
+}
+
+@keyframes spin-anim {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+}
+
+.kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-label {
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kpi-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.kpi-icon-primary {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.kpi-icon-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kpi-icon-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.kpi-value {
+  font-size: clamp(1.22rem, 1.45vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-primary);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.kpi-unit {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kpi-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary);
+  margin-top: auto;
+}
+
+.kpi-link:hover {
+  text-decoration: underline;
+}
+
+.kpi-hint {
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+  margin-top: auto;
+}
+
+.ratio-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ratio-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.ratio-heading {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.ratio-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-2);
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.ratio-seg {
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.ratio-primary {
+  background: var(--primary);
+}
+
+.ratio-info {
+  background: var(--info);
+}
+
+.ratio-accent {
+  background: var(--accent);
+}
+
+.ratio-legend {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.swatch-primary {
+  background: var(--primary);
+}
+
+.swatch-info {
+  background: var(--info);
+}
+
+.swatch-accent {
+  background: var(--accent);
+}
+
+.camp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.camp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.camp-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.camp-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.camp-pct {
+  font-weight: 800;
+  font-size: 0.82rem;
+  color: var(--primary);
+}
+
+.bar-bg {
+  height: 8px;
+  background: var(--bg-surface-2);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.bar-fg {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+.camp-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chart-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 16px 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-surface-2);
+  margin-bottom: 16px;
+}
+
+.chart-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-val {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.chart-bar-wrap {
+  width: 100%;
+  max-width: 28px;
+  height: 100px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.chart-bar {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 55%, var(--accent)) 100%);
+  transition: height 0.3s ease;
+}
+
+.chart-date {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+}
 </style>

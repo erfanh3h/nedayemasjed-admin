@@ -1,20 +1,48 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Copy, Trash2, Upload } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Copy, FileText, Film, Image as ImageIcon, Music, Search, Trash2, Upload } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { MediaItem } from '../types'
 
 const mediaList = ref<MediaItem[]>([])
+const loading = ref(true)
 const fileInput = ref<HTMLInputElement | null>(null)
 const title = ref('')
 const category = ref('gallery')
 const isPublic = ref(true)
 const uploading = ref(false)
+const searchQuery = ref('')
+const typeFilter = ref('')
+
+const filteredMedia = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return mediaList.value.filter((m) => {
+    if (typeFilter.value && m.media_type !== typeFilter.value) return false
+    if (!q) return true
+    return (m.title || '').toLowerCase().includes(q) || m.url.toLowerCase().includes(q)
+  })
+})
+
+function fmt(n: number) {
+  return new Intl.NumberFormat('fa-IR').format(n || 0)
+}
+
+function typeLabel(t: string) {
+  if (t === 'image') return 'تصویر'
+  if (t === 'audio') return 'صوت'
+  if (t === 'video') return 'ویدئو'
+  return 'سند'
+}
 
 async function loadMedia() {
-  mediaList.value = (await AdminApi.getMedia()).items
+  loading.value = true
+  try {
+    mediaList.value = (await AdminApi.getMedia()).items
+  } finally {
+    loading.value = false
+  }
 }
 
 async function handleUpload() {
@@ -44,7 +72,7 @@ async function handleUpload() {
 
 function copyUrl(url: string) {
   navigator.clipboard.writeText(url)
-  adminStore.toast('مسیر فایل کپی شد.', 'info')
+  adminStore.toast('مسیر فایل در کلیپ‌بورد کپی شد.', 'info')
 }
 
 async function removeMedia(id: string) {
@@ -58,37 +86,102 @@ onMounted(loadMedia)
 
 <template>
   <AdminLayout>
-    <h1 style="margin-top: 0">کتابخانه رسانه (ذخیره‌شده روی سرور اصلی)</h1>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">کتابخانه رسانه سرور</h1>
+        <p class="page-subtitle">آپلود و مدیریت مستقیم تصاویر، صوت سخنرانی‌ها، ویدئو و اسناد روی سرور اصلی</p>
+      </div>
+      <span class="muted tabular">{{ fmt(mediaList.length) }} فایل ذخیره شده</span>
+    </div>
 
     <div class="card" style="margin-bottom: 20px">
-      <h3 style="margin-top: 0">آپلود فایل جدید (تصویر، صوت، ویدئو یا PDF)</h3>
+      <div class="card-header">
+        <h2 class="card-title"><Upload :size="17" /> بارگذاری فایل جدید</h2>
+      </div>
       <form class="upload-grid" @submit.prevent="handleUpload">
-        <input ref="fileInput" type="file" class="input" required />
-        <input v-model="title" class="input" placeholder="عنوان فایل (اختیاری)" />
-        <select v-model="category" class="select">
-          <option value="gallery">گالری</option>
-          <option value="speech">سخنرانی</option>
-          <option value="banner">بنر / کاور</option>
-          <option value="document">سند / جزوه</option>
-        </select>
-        <label style="display: flex; align-items: center; gap: 6px">
-          <input v-model="isPublic" type="checkbox" /> نمایش در گالری عمومی
-        </label>
-        <button type="submit" class="btn btn-accent" :disabled="uploading">
-          <Upload :size="16" /> {{ uploading ? 'در حال آپلود...' : 'آپلود روی سرور' }}
-        </button>
+        <div class="field">
+          <label>انتخاب فایل *</label>
+          <input ref="fileInput" type="file" class="input" required />
+        </div>
+        <div class="field">
+          <label>عنوان فایل</label>
+          <input v-model="title" class="input" placeholder="عنوان نمایشی (اختیاری)" />
+        </div>
+        <div class="field">
+          <label>دسته‌بندی</label>
+          <select v-model="category" class="select">
+            <option value="gallery">گالری</option>
+            <option value="speech">سخنرانی</option>
+            <option value="banner">بنر / کاور</option>
+            <option value="document">سند / جزوه</option>
+          </select>
+        </div>
+        <div class="upload-submit">
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem">
+            <input v-model="isPublic" type="checkbox" /> نمایش در گالری عمومی
+          </label>
+          <button type="submit" class="btn btn-primary" :disabled="uploading">
+            <Upload :size="15" />
+            <span>{{ uploading ? 'در حال آپلود...' : 'آپلود روی سرور' }}</span>
+          </button>
+        </div>
       </form>
     </div>
 
-    <div class="media-grid">
-      <div v-for="m in mediaList" :key="m.id" class="card media-item">
-        <img v-if="m.media_type === 'image'" :src="m.url" :alt="m.title" class="preview-img" />
-        <div v-else class="preview-box">{{ m.media_type.toUpperCase() }}</div>
-        <strong>{{ m.title }}</strong>
-        <div class="muted" dir="ltr">{{ m.url }}</div>
-        <div style="display: flex; gap: 8px; margin-top: auto">
-          <button class="btn btn-outline btn-sm" @click="copyUrl(m.url)"><Copy :size="14" /> کپی لینک</button>
-          <button class="btn btn-danger btn-sm" @click="removeMedia(m.id)"><Trash2 :size="14" /></button>
+    <div class="card">
+      <div class="toolbar">
+        <div class="search-box">
+          <Search :size="15" class="search-icon" />
+          <input v-model="searchQuery" class="input" placeholder="جستجو در نام یا آدرس فایل..." />
+        </div>
+        <div class="toolbar-group">
+          <select v-model="typeFilter" class="select" style="width: auto; min-width: 145px">
+            <option value="">همه فرمت‌ها</option>
+            <option value="image">تصاویر</option>
+            <option value="audio">صوت‌ها</option>
+            <option value="video">ویدئوها</option>
+            <option value="document">اسناد PDF</option>
+          </select>
+        </div>
+      </div>
+
+      <div v-if="loading" class="media-grid">
+        <div v-for="i in 4" :key="i" class="skeleton" style="height: 230px" />
+      </div>
+
+      <div v-else-if="filteredMedia.length === 0" class="empty-box">
+        <ImageIcon :size="28" class="muted" />
+        <div class="empty-box-title">فایلی در کتابخانه یافت نشد</div>
+      </div>
+
+      <div v-else class="media-grid">
+        <div v-for="m in filteredMedia" :key="m.id" class="media-item">
+          <div class="media-thumb">
+            <img v-if="m.media_type === 'image'" :src="m.url" :alt="m.title" class="preview-img" />
+            <div v-else class="preview-box">
+              <Music v-if="m.media_type === 'audio'" :size="26" />
+              <Film v-else-if="m.media_type === 'video'" :size="26" />
+              <FileText v-else :size="26" />
+              <span>{{ typeLabel(m.media_type) }}</span>
+            </div>
+          </div>
+          <div class="media-body">
+            <div class="media-title">{{ m.title || 'بدون عنوان' }}</div>
+            <div class="muted text-sm media-url" dir="ltr">{{ m.url }}</div>
+            <div class="media-actions">
+              <button type="button" class="btn btn-outline btn-sm" style="flex: 1" @click="copyUrl(m.url)">
+                <Copy :size="13" /> کپی لینک
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm btn-icon"
+                :aria-label="`حذف ${m.title}`"
+                @click="removeMedia(m.id)"
+              >
+                <Trash2 :size="14" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -96,9 +189,86 @@ onMounted(loadMedia)
 </template>
 
 <style scoped>
-.upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: center; }
-.media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-.media-item { display: flex; flex-direction: column; gap: 8px; }
-.preview-img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; }
-.preview-box { height: 150px; border-radius: 10px; background: var(--bg-input); display: grid; place-items: center; font-weight: 800; color: var(--accent); }
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.upload-submit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.media-item {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-surface-2);
+  display: flex;
+  flex-direction: column;
+}
+
+.media-thumb {
+  height: 150px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.preview-box {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.media-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.media-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-url {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, monospace;
+  font-size: 0.74rem;
+}
+
+.media-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
 </style>

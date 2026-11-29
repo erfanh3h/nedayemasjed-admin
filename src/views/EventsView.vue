@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { Lock, Plus, Trash2, Users } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Calendar, Download, Edit3, Lock, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -10,8 +10,11 @@ const events = ref<EventItem[]>([])
 const loading = ref(true)
 const editingId = ref<string | null>(null)
 const showForm = ref(false)
+const searchQuery = ref('')
+const statusFilter = ref('')
 const selectedEventForRegs = ref<EventItem | null>(null)
 const registrations = ref<EventRegistrationItem[]>([])
+const regSearch = ref('')
 
 const form = reactive({
   title: '',
@@ -30,6 +33,36 @@ const form = reactive({
   is_featured: false,
   show_in_header: false,
   custom_fields: [] as CustomFieldSchema[],
+})
+
+const statusLabels: Record<string, string> = {
+  published: 'منتشرشده',
+  draft: 'پیش‌نویس',
+  closed: 'تکمیل / بسته',
+}
+
+function fmt(n: number) {
+  return new Intl.NumberFormat('fa-IR').format(n || 0)
+}
+
+const filteredEvents = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return events.value.filter((evt) => {
+    if (statusFilter.value && evt.status !== statusFilter.value) return false
+    if (!q) return true
+    return evt.title.toLowerCase().includes(q) || (evt.location || '').toLowerCase().includes(q)
+  })
+})
+
+const filteredRegs = computed(() => {
+  const q = regSearch.value.trim().toLowerCase()
+  if (!q) return registrations.value
+  return registrations.value.filter(
+    (r) =>
+      r.full_name.toLowerCase().includes(q) ||
+      r.mobile.includes(q) ||
+      r.tracking_code.toLowerCase().includes(q),
+  )
 })
 
 function resetForm() {
@@ -119,6 +152,7 @@ async function removeEvent(id: string) {
 
 async function openRegistrations(evt: EventItem) {
   selectedEventForRegs.value = evt
+  regSearch.value = ''
   const res = await AdminApi.getEventRegistrations(evt.id)
   registrations.value = res.items
 }
@@ -142,24 +176,38 @@ onMounted(loadEvents)
   <AdminLayout>
     <div class="page-head">
       <div>
-        <h1 style="margin: 0">مدیریت رویدادها و فرم‌ساز پویا</h1>
-        <p class="muted" style="margin: 4px 0 0">تعیین سطح دسترسی (نیازمند ورود یا مهمان) و تعریف فیلدهای دلخواه ثبت‌نام</p>
+        <h1 class="page-title">رویدادها و فرم‌ساز پویا</h1>
+        <p class="page-subtitle">مدیریت مراسمات، کلاس‌ها، ظرفیت ثبت‌نام، فیلدهای سفارشی و حضور و غیاب</p>
       </div>
-      <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-accent" @click="resetForm(); showForm = !showForm">
-        <Plus :size="16" /> {{ showForm ? 'بستن فرم' : 'ایجاد رویداد جدید' }}
-      </button>
+      <div class="page-actions">
+        <button
+          v-if="adminStore.hasPermission('events.manage')"
+          type="button"
+          class="btn"
+          :class="showForm ? 'btn-outline' : 'btn-accent'"
+          @click="resetForm(); showForm = !showForm"
+        >
+          <X v-if="showForm" :size="16" />
+          <Plus v-else :size="16" />
+          <span>{{ showForm ? 'بستن فرم' : 'ایجاد رویداد جدید' }}</span>
+        </button>
+      </div>
     </div>
 
-    <div v-if="showForm" class="card" style="margin-bottom: 20px">
-      <h3 style="margin-top: 0">{{ editingId ? 'ویرایش رویداد' : 'رویداد جدید' }}</h3>
+    <div v-if="showForm" class="card form-panel">
+      <div class="card-header">
+        <h2 class="card-title">{{ editingId ? 'ویرایش رویداد' : 'تعریف رویداد جدید' }}</h2>
+        <button type="button" class="btn btn-ghost btn-sm" @click="showForm = false; resetForm()">انصراف</button>
+      </div>
+
       <form class="form-grid" @submit.prevent="saveEvent">
         <div class="field"><label>عنوان رویداد *</label><input v-model="form.title" class="input" required /></div>
         <div class="field">
           <label>دسته‌بندی</label>
           <select v-model="form.category" class="select">
-            <option value="ceremony">مراسم مذهبی</option>
-            <option value="class">دوره آموزشی</option>
-            <option value="volunteer">خادمی و جهادی</option>
+            <option value="ceremony">مراسم</option>
+            <option value="class">کلاس و دوره</option>
+            <option value="volunteer">جهادی و خادمی</option>
             <option value="conference">نشست و همایش</option>
             <option value="camp">اردو</option>
           </select>
@@ -168,19 +216,20 @@ onMounted(loadEvents)
         <div class="field"><label>مکان</label><input v-model="form.location" class="input" /></div>
         <div class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="form.capacity" type="number" min="0" class="input" /></div>
         <div class="field"><label>عنوان دکمه اقدام</label><input v-model="form.action_label" class="input" /></div>
-        <div class="field"><label>وضعیت</label>
+        <div class="field">
+          <label>وضعیت</label>
           <select v-model="form.status" class="select">
             <option value="published">منتشرشده</option>
             <option value="draft">پیش‌نویس</option>
             <option value="closed">تکمیل / بسته</option>
           </select>
         </div>
-        <div class="field"><label>تصویر کاور (لینک رسانه)</label><input v-model="form.cover_image_url" class="input" dir="ltr" /></div>
+        <div class="field"><label>تصویر کاور (لینک رسانه)</label><input v-model="form.cover_image_url" class="input" dir="ltr" placeholder="/media/..." /></div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات کامل</label><textarea v-model="form.description" class="textarea" rows="3" /></div>
 
         <div class="toggles" style="grid-column: 1 / -1">
-          <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده (Login Required)</strong> — مهمان اجازه ثبت‌نام ندارد</label>
+          <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده</strong> (مهمان اجازه ثبت‌نام ندارد)</label>
           <label><input v-model="form.is_paid" type="checkbox" /> رویداد دارای شهریه است</label>
           <label><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
           <label><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر اصلی سایت</label>
@@ -191,11 +240,17 @@ onMounted(loadEvents)
           <input v-model.number="form.price_toman" type="number" min="0" class="input" />
         </div>
 
-        <div style="grid-column: 1 / -1; border-top: 1px solid var(--border-subtle); padding-top: 14px">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
-            <strong>فیلدهای سفارشی فرم ثبت‌نام ({{ form.custom_fields.length }})</strong>
-            <button type="button" class="btn btn-outline btn-sm" @click="addCustomField"><Plus :size="14" /> افزودن فیلد</button>
+        <div class="cf-builder" style="grid-column: 1 / -1">
+          <div class="cf-head">
+            <div>
+              <strong>فیلدهای سفارشی فرم ثبت‌نام ({{ fmt(form.custom_fields.length) }})</strong>
+              <div class="muted text-sm">اطلاعات تکمیلی که هنگام ثبت‌نام از شرکت‌کنندگان دریافت می‌شود</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" @click="addCustomField">
+              <Plus :size="14" /> افزودن فیلد
+            </button>
           </div>
+
           <div v-for="(cf, idx) in form.custom_fields" :key="idx" class="cf-row">
             <input v-model="cf.name" class="input" dir="ltr" placeholder="field_key" />
             <input v-model="cf.label" class="input" placeholder="برچسب فارسی" />
@@ -215,70 +270,192 @@ onMounted(loadEvents)
               placeholder="گزینه‌ها با کاما"
               @input="cf.options = ($event.target as HTMLInputElement).value.split(/[،,]/).map((s) => s.trim()).filter(Boolean)"
             />
-            <label style="display: flex; align-items: center; gap: 4px"><input v-model="cf.required" type="checkbox" /> اجباری</label>
-            <button type="button" class="btn btn-danger btn-sm" @click="form.custom_fields.splice(idx, 1)"><Trash2 :size="14" /></button>
+            <label class="cf-req"><input v-model="cf.required" type="checkbox" /> اجباری</label>
+            <button type="button" class="btn btn-danger btn-sm btn-icon" aria-label="حذف فیلد" @click="form.custom_fields.splice(idx, 1)">
+              <Trash2 :size="14" />
+            </button>
           </div>
         </div>
 
         <div style="grid-column: 1 / -1; display: flex; gap: 10px">
-          <button type="submit" class="btn btn-primary">ذخیره رویداد</button>
+          <button type="submit" class="btn btn-primary">{{ editingId ? 'ذخیره تغییرات رویداد' : 'ثبت و انتشار رویداد' }}</button>
+          <button type="button" class="btn btn-outline" @click="showForm = false; resetForm()">بستن</button>
         </div>
       </form>
     </div>
 
-    <div class="card table-wrap">
-      <table>
-        <thead>
-          <tr><th>عنوان</th><th>دسترسی</th><th>زمان</th><th>ثبت‌نام</th><th>وضعیت</th><th>عملیات</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="evt in events" :key="evt.id">
-            <td><strong>{{ evt.title }}</strong></td>
-            <td>
-              <span v-if="evt.requires_auth" class="badge"><Lock :size="12" /> فقط اعضا</span>
-              <span v-else class="badge badge-green">عضو و مهمان</span>
-            </td>
-            <td>{{ evt.start_at }}</td>
-            <td>{{ evt.registered_count }} / {{ evt.capacity || '∞' }}</td>
-            <td><span class="badge badge-blue">{{ evt.status }}</span></td>
-            <td style="display: flex; gap: 6px; flex-wrap: wrap">
-              <button v-if="adminStore.hasPermission('registrations.manage')" class="btn btn-outline btn-sm" @click="openRegistrations(evt)"><Users :size="14" /> شرکت‌کنندگان</button>
-              <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-outline btn-sm" @click="editEvent(evt)">ویرایش</button>
-              <button v-if="adminStore.hasPermission('events.manage')" class="btn btn-danger btn-sm" @click="removeEvent(evt.id)"><Trash2 :size="14" /></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div v-if="selectedEventForRegs" class="card" style="margin-top: 20px">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap">
-        <h3 style="margin: 0">فهرست ثبت‌نام‌های «{{ selectedEventForRegs.title }}»</h3>
-        <div style="display: flex; gap: 8px">
-          <button class="btn btn-accent btn-sm" @click="downloadRegsExcel(selectedEventForRegs.id)">خروجی اکسل (.xlsx)</button>
-          <button class="btn btn-outline btn-sm" @click="selectedEventForRegs = null">بستن</button>
+    <div class="card">
+      <div class="toolbar">
+        <div class="search-box">
+          <Search :size="15" class="search-icon" />
+          <input v-model="searchQuery" class="input" placeholder="جستجو در عنوان یا مکان رویداد..." />
+        </div>
+        <div class="toolbar-group">
+          <select v-model="statusFilter" class="select" style="width: auto; min-width: 145px">
+            <option value="">همه وضعیت‌ها</option>
+            <option value="published">منتشرشده</option>
+            <option value="draft">پیش‌نویس</option>
+            <option value="closed">تکمیل / بسته</option>
+          </select>
+          <span class="muted tabular">{{ fmt(filteredEvents.length) }} رویداد</span>
         </div>
       </div>
-      <div class="table-wrap">
+
+      <div v-if="loading" style="display: flex; flex-direction: column; gap: 10px">
+        <div v-for="i in 4" :key="i" class="skeleton" style="height: 52px" />
+      </div>
+
+      <div v-else-if="filteredEvents.length === 0" class="empty-box">
+        <Calendar :size="28" class="muted" />
+        <div class="empty-box-title">رویدادی یافت نشد</div>
+        <p class="muted" style="margin: 0">فیلتر را تغییر دهید یا یک رویداد جدید تعریف کنید.</p>
+      </div>
+
+      <div v-else class="table-wrap">
         <table>
-          <thead><tr><th>کد پیگیری</th><th>نام</th><th>موبایل</th><th>نوع</th><th>پاسخ‌ها و فایل‌ها</th><th>وضعیت</th></tr></thead>
+          <thead>
+            <tr>
+              <th>عنوان رویداد</th>
+              <th>دسترسی</th>
+              <th>زمان برگزاری</th>
+              <th>ظرفیت و ثبت‌نام</th>
+              <th>وضعیت</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr v-for="r in registrations" :key="r.id">
-              <td dir="ltr">{{ r.tracking_code }}</td>
-              <td>{{ r.full_name }}</td>
-              <td dir="ltr">{{ r.mobile }}</td>
-              <td><span class="badge" :class="r.actor_type === 'user' ? 'badge-green' : ''">{{ r.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
+            <tr v-for="evt in filteredEvents" :key="evt.id">
               <td>
-                <div v-for="(val, key) in r.answers" :key="String(key)" style="font-size: 0.82rem">
+                <strong>{{ evt.title }}</strong>
+                <div class="muted text-sm">{{ evt.location }}</div>
+              </td>
+              <td>
+                <span v-if="evt.requires_auth" class="badge"><Lock :size="12" /> فقط اعضا</span>
+                <span v-else class="badge badge-green">عضو و مهمان</span>
+              </td>
+              <td>{{ evt.start_at }}</td>
+              <td class="tabular">
+                <div class="cap-cell">
+                  <span>{{ fmt(evt.registered_count) }} / {{ evt.capacity ? fmt(evt.capacity) : '∞' }}</span>
+                  <div v-if="evt.capacity > 0" class="cap-bar">
+                    <div
+                      class="cap-fill"
+                      :style="{ width: `${Math.min(100, Math.round((evt.registered_count / evt.capacity) * 100))}%` }"
+                    />
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  :class="evt.status === 'published' ? 'badge-green' : evt.status === 'closed' ? 'badge-red' : 'badge-neutral'"
+                >
+                  {{ statusLabels[evt.status] || evt.status }}
+                </span>
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button
+                    v-if="adminStore.hasPermission('registrations.manage')"
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    @click="openRegistrations(evt)"
+                  >
+                    <Users :size="14" />
+                    <span>شرکت‌کنندگان</span>
+                  </button>
+                  <button
+                    v-if="adminStore.hasPermission('events.manage')"
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    @click="editEvent(evt)"
+                  >
+                    <Edit3 :size="14" />
+                    <span>ویرایش</span>
+                  </button>
+                  <button
+                    v-if="adminStore.hasPermission('events.manage')"
+                    type="button"
+                    class="btn btn-danger btn-sm btn-icon"
+                    :aria-label="`حذف ${evt.title}`"
+                    @click="removeEvent(evt.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div v-if="selectedEventForRegs" class="card form-panel" style="margin-top: 20px; margin-bottom: 0">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">فهرست ثبت‌نام‌های «{{ selectedEventForRegs.title }}»</h3>
+          <p class="card-desc">{{ fmt(registrations.length) }} ثبت‌نام ثبت‌شده در این رویداد</p>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-accent btn-sm" @click="downloadRegsExcel(selectedEventForRegs.id)">
+            <Download :size="14" /> خروجی اکسل (.xlsx)
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" @click="selectedEventForRegs = null">
+            <X :size="14" /> بستن
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <Search :size="15" class="search-icon" />
+          <input v-model="regSearch" class="input" placeholder="جستجو بر اساس نام، موبایل یا کد پیگیری..." />
+        </div>
+      </div>
+
+      <div v-if="filteredRegs.length === 0" class="empty-box" style="padding: 28px">
+        <span class="muted">ثبت‌نامی یافت نشد.</span>
+      </div>
+
+      <div v-else class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>کد پیگیری</th>
+              <th>نام</th>
+              <th>موبایل</th>
+              <th>نوع</th>
+              <th>پاسخ‌ها و فایل‌ها</th>
+              <th>وضعیت</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in filteredRegs" :key="r.id">
+              <td dir="ltr" class="tabular"><code>{{ r.tracking_code }}</code></td>
+              <td><strong>{{ r.full_name }}</strong></td>
+              <td dir="ltr" class="tabular">{{ r.mobile }}</td>
+              <td>
+                <span class="badge" :class="r.actor_type === 'user' ? 'badge-green' : 'badge-neutral'">
+                  {{ r.actor_type === 'user' ? 'عضو' : 'مهمان' }}
+                </span>
+              </td>
+              <td>
+                <div v-for="(val, key) in r.answers" :key="String(key)" class="text-sm">
                   <strong>{{ key }}:</strong>
-                  <a v-if="typeof val === 'string' && val.startsWith('/media/')" :href="val" target="_blank" style="color: var(--accent)">
+                  <a v-if="typeof val === 'string' && val.startsWith('/media/')" :href="val" target="_blank" style="color: var(--primary)">
                     مشاهده فایل پیوست ↗
                   </a>
                   <span v-else> {{ val }}</span>
                 </div>
+                <span v-if="!r.answers || !Object.keys(r.answers).length" class="muted">—</span>
               </td>
               <td>
-                <select :value="r.status" class="select" @change="changeRegStatus(r.id, ($event.target as HTMLSelectElement).value as EventRegistrationItem['status'])">
+                <select
+                  :value="r.status"
+                  class="select"
+                  style="min-width: 150px"
+                  @change="changeRegStatus(r.id, ($event.target as HTMLSelectElement).value as EventRegistrationItem['status'])"
+                >
                   <option value="confirmed">تاییدشده</option>
                   <option value="checked_in">حضور ثبت‌شده</option>
                   <option value="pending_payment">در انتظار پرداخت</option>
@@ -294,10 +471,83 @@ onMounted(loadEvents)
 </template>
 
 <style scoped>
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.toggles { display: flex; gap: 18px; flex-wrap: wrap; padding: 8px 0; }
-.toggles label { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
-.cf-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr 1.2fr auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
-@media (max-width: 900px) { .cf-row { grid-template-columns: 1fr; } }
+.toggles {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+
+.toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.cf-builder {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+}
+
+.cf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.cf-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr 1.2fr auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-surface-2);
+}
+
+.cf-req {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.cap-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 96px;
+}
+
+.cap-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--bg-surface-2);
+  overflow: hidden;
+}
+
+.cap-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 99px;
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .cf-row {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

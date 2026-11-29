@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { Download, Pin, Plus, Trash2 } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { BookOpen, ClipboardList, Download, Pin, Plus, Quote, Shield, Sparkles, Trash2, UserCheck } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -19,6 +19,17 @@ const basijPrograms = ref<BasijProgramItem[]>([])
 const enrollments = ref<ProgramEnrollmentItem[]>([])
 const hadiths = ref<HadithItem[]>([])
 const devotionalTexts = ref<DevotionalTextItem[]>([])
+
+const canFigures = computed(() => adminStore.hasPermission('submissions.manage'))
+const canYouth = computed(() => adminStore.hasPermission('youth.manage'))
+const canBasij = computed(() => adminStore.hasPermission('basij.manage'))
+const canEnrollments = computed(() => adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage']))
+const canSpiritual = computed(() => adminStore.hasPermission('posts.manage'))
+
+type TabKey = 'figures' | 'youth' | 'basij' | 'enrollments' | 'hadiths' | 'devotionals'
+const activeTab = ref<TabKey>(
+  canFigures.value ? 'figures' : canYouth.value ? 'youth' : canBasij.value ? 'basij' : 'hadiths',
+)
 
 const showFigureForm = ref(false)
 const editingFigureId = ref<string | null>(null)
@@ -81,21 +92,17 @@ const devotionalForm = reactive({
   order: 1,
 })
 
+function fmt(n: number) {
+  return new Intl.NumberFormat('fa-IR').format(n || 0)
+}
+
 async function loadAll() {
   const tasks: Promise<unknown>[] = []
-  if (adminStore.hasPermission('submissions.manage')) {
-    tasks.push(AdminApi.getFigures().then((r) => (figures.value = r.items)))
-  }
-  if (adminStore.hasPermission('youth.manage')) {
-    tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
-  }
-  if (adminStore.hasPermission('basij.manage')) {
-    tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
-  }
-  if (adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage'])) {
-    tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
-  }
-  if (adminStore.hasPermission('posts.manage')) {
+  if (canFigures.value) tasks.push(AdminApi.getFigures().then((r) => (figures.value = r.items)))
+  if (canYouth.value) tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
+  if (canBasij.value) tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
+  if (canEnrollments.value) tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
+  if (canSpiritual.value) {
     tasks.push(AdminApi.getHadiths().then((r) => (hadiths.value = r.items)))
     tasks.push(AdminApi.getDevotionalTexts().then((r) => (devotionalTexts.value = r.items)))
   }
@@ -104,17 +111,19 @@ async function loadAll() {
 
 function resetFigure() {
   editingFigureId.value = null
-  figureForm.full_name = ''
-  figureForm.role_title = ''
-  figureForm.bio = ''
-  figureForm.photo_url = ''
-  figureForm.phone = ''
-  figureForm.mobile = ''
-  figureForm.eitaa_id = ''
-  figureForm.office_hours = ''
-  figureForm.is_active = true
-  figureForm.show_on_home = true
-  figureForm.order = figures.value.length + 1
+  Object.assign(figureForm, {
+    full_name: '',
+    role_title: '',
+    bio: '',
+    photo_url: '',
+    phone: '',
+    mobile: '',
+    eitaa_id: '',
+    office_hours: '',
+    is_active: true,
+    show_on_home: true,
+    order: figures.value.length + 1,
+  })
 }
 
 function editFigure(f: MosqueFigureItem) {
@@ -126,10 +135,10 @@ function editFigure(f: MosqueFigureItem) {
 async function saveFigure() {
   if (editingFigureId.value) {
     await AdminApi.updateFigure(editingFigureId.value, { ...figureForm })
-    adminStore.toast('مشخصات مسئول/شخصیت ویرایش شد.', 'success')
+    adminStore.toast('مشخصات مسئول ویرایش شد.', 'success')
   } else {
     await AdminApi.createFigure({ ...figureForm })
-    adminStore.toast('شخصیت جدید به لیست اضافه شد.', 'success')
+    adminStore.toast('شخصیت جدید اضافه شد.', 'success')
   }
   showFigureForm.value = false
   resetFigure()
@@ -144,18 +153,20 @@ async function deleteFigure(id: string) {
 
 function resetYouth() {
   editingYouthId.value = null
-  youthForm.title = ''
-  youthForm.category = 'معرفتی و قرآنی'
-  youthForm.description = ''
-  youthForm.schedule = ''
-  youthForm.mentor_name = ''
-  youthForm.badge = 'نوجوانان'
-  youthForm.cover_image_url = ''
-  youthForm.action_label = 'اعلام آمادگی / ثبت‌نام'
-  youthForm.action_url = ''
-  youthForm.linked_event_slug = ''
-  youthForm.is_active = true
-  youthForm.order = youthPrograms.value.length + 1
+  Object.assign(youthForm, {
+    title: '',
+    category: 'معرفتی و قرآنی',
+    description: '',
+    schedule: '',
+    mentor_name: '',
+    badge: 'نوجوانان',
+    cover_image_url: '',
+    action_label: 'اعلام آمادگی / ثبت‌نام',
+    action_url: '',
+    linked_event_slug: '',
+    is_active: true,
+    order: youthPrograms.value.length + 1,
+  })
 }
 
 function editYouth(y: YouthProgramItem) {
@@ -184,18 +195,20 @@ async function deleteYouth(id: string) {
 
 function resetBasij() {
   editingBasijId.value = null
-  basijForm.title = ''
-  basijForm.category = 'حلقه صالحین'
-  basijForm.description = ''
-  basijForm.schedule = ''
-  basijForm.coordinator_name = ''
-  basijForm.badge = 'بسیج'
-  basijForm.cover_image_url = ''
-  basijForm.action_label = 'اعلام آمادگی / عضویت'
-  basijForm.action_url = ''
-  basijForm.linked_event_slug = ''
-  basijForm.is_active = true
-  basijForm.order = basijPrograms.value.length + 1
+  Object.assign(basijForm, {
+    title: '',
+    category: 'حلقه صالحین',
+    description: '',
+    schedule: '',
+    coordinator_name: '',
+    badge: 'بسیج',
+    cover_image_url: '',
+    action_label: 'اعلام آمادگی / عضویت',
+    action_url: '',
+    linked_event_slug: '',
+    is_active: true,
+    order: basijPrograms.value.length + 1,
+  })
 }
 
 function editBasij(b: BasijProgramItem) {
@@ -238,7 +251,7 @@ async function removeHadith(id: string) {
 
 async function pinHadithToday(id: string) {
   const res = await AdminApi.pinHadithToday(id)
-  adminStore.toast(res.is_pinned_today ? 'این حدیث برای امروز انتخاب شد.' : 'انتخاب دستی برداشته شد (انتخاب خودکار روزانه).', 'success')
+  adminStore.toast(res.is_pinned_today ? 'این حدیث برای امروز انتخاب شد.' : 'انتخاب دستی برداشته شد.', 'success')
   await loadAll()
 }
 
@@ -270,35 +283,63 @@ onMounted(loadAll)
 
 <template>
   <AdminLayout>
-    <h1 style="margin-top: 0">مدیریت مسئولین مسجد، بخش نوجوانان، پایگاه بسیج و کلام نور</h1>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">مسئولین، تشکل‌ها و محتوای معنوی</h1>
+        <p class="page-subtitle">مدیریت ارکان مسجد، کانون نوجوانان، پایگاه مقاومت بسیج، کلام نور و کتابخانه ادعیه</p>
+      </div>
+    </div>
+
+    <div class="seg-tabs" role="tablist">
+      <button v-if="canFigures" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'figures' }" @click="activeTab = 'figures'">
+        <UserCheck :size="15" /><span>مسئولین مسجد</span><span class="seg-count">({{ fmt(figures.length) }})</span>
+      </button>
+      <button v-if="canYouth" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'youth' }" @click="activeTab = 'youth'">
+        <Sparkles :size="15" /><span>نوجوانان</span><span class="seg-count">({{ fmt(youthPrograms.length) }})</span>
+      </button>
+      <button v-if="canBasij" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'basij' }" @click="activeTab = 'basij'">
+        <Shield :size="15" /><span>پایگاه بسیج</span><span class="seg-count">({{ fmt(basijPrograms.length) }})</span>
+      </button>
+      <button v-if="canEnrollments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'enrollments' }" @click="activeTab = 'enrollments'">
+        <ClipboardList :size="15" /><span>اعلام آمادگی‌ها</span><span class="seg-count">({{ fmt(enrollments.length) }})</span>
+      </button>
+      <button v-if="canSpiritual" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'hadiths' }" @click="activeTab = 'hadiths'">
+        <Quote :size="15" /><span>کلام نور</span><span class="seg-count">({{ fmt(hadiths.length) }})</span>
+      </button>
+      <button v-if="canSpiritual" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'devotionals' }" @click="activeTab = 'devotionals'">
+        <BookOpen :size="15" /><span>ادعیه و متون</span><span class="seg-count">({{ fmt(devotionalTexts.length) }})</span>
+      </button>
+    </div>
 
     <!-- 1. Mosque Figures -->
-    <div v-if="adminStore.hasPermission('submissions.manage')" class="card" style="margin-bottom: 20px">
-      <div class="sec-head">
+    <div v-if="activeTab === 'figures' && canFigures" class="card">
+      <div class="card-header">
         <div>
-          <h3 style="margin: 0">۱. امام جماعت، هیئت امنا و شخصیت‌های شاخص مسجد ({{ figures.length }})</h3>
-          <p class="muted" style="margin: 2px 0 0">نمایش در صفحه اصلی و بخش ارتباط با مسجد برای تماس و هماهنگی</p>
+          <h2 class="card-title">امام جماعت، هیئت امنا و مسئولین مسجد</h2>
+          <p class="card-desc">نمایش در صفحه اصلی و بخش ارتباط با مسجد</p>
         </div>
-        <button class="btn btn-accent btn-sm" @click="resetFigure(); showFigureForm = !showFigureForm">
-          <Plus :size="14" /> {{ showFigureForm ? 'بستن' : 'افزودن شخصیت' }}
+        <button type="button" class="btn btn-accent btn-sm" @click="resetFigure(); showFigureForm = !showFigureForm">
+          <Plus :size="14" /> {{ showFigureForm ? 'بستن فرم' : 'افزودن شخصیت' }}
         </button>
       </div>
 
-      <form v-if="showFigureForm" class="grid-form" @submit.prevent="saveFigure">
+      <form v-if="showFigureForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveFigure">
         <div class="field"><label>نام و عنوان *</label><input v-model="figureForm.full_name" class="input" required /></div>
         <div class="field"><label>مسئولیت / سمت *</label><input v-model="figureForm.role_title" class="input" required placeholder="مثلاً امام جماعت" /></div>
         <div class="field"><label>شماره موبایل</label><input v-model="figureForm.mobile" class="input" dir="ltr" /></div>
         <div class="field"><label>تلفن ثابت</label><input v-model="figureForm.phone" class="input" dir="ltr" /></div>
-        <div class="field"><label>آیدی ایتا (اختیاری)</label><input v-model="figureForm.eitaa_id" class="input" dir="ltr" /></div>
+        <div class="field"><label>آیدی ایتا</label><input v-model="figureForm.eitaa_id" class="input" dir="ltr" /></div>
         <div class="field"><label>زمان حضور / پاسخگویی</label><input v-model="figureForm.office_hours" class="input" /></div>
-        <div class="field"><label>لینک تصویر (از رسانه)</label><input v-model="figureForm.photo_url" class="input" dir="ltr" /></div>
+        <div class="field"><label>لینک تصویر</label><input v-model="figureForm.photo_url" class="input" dir="ltr" /></div>
         <div class="field"><label>ترتیب نمایش</label><input v-model.number="figureForm.order" type="number" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>معرفی کوتاه</label><textarea v-model="figureForm.bio" class="textarea" rows="2" /></div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 14px">
-          <label><input v-model="figureForm.is_active" type="checkbox" /> فعال</label>
-          <label><input v-model="figureForm.show_on_home" type="checkbox" /> نمایش در صفحه اصلی</label>
+        <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
+          <div style="display: flex; gap: 16px">
+            <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="figureForm.is_active" type="checkbox" /> فعال</label>
+            <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="figureForm.show_on_home" type="checkbox" /> نمایش در صفحه اصلی</label>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">ذخیره مشخصات</button>
         </div>
-        <div><button type="submit" class="btn btn-primary">ذخیره</button></div>
       </form>
 
       <div class="table-wrap">
@@ -307,88 +348,94 @@ onMounted(loadAll)
           <tbody>
             <tr v-for="f in figures" :key="f.id">
               <td><strong>{{ f.full_name }}</strong></td>
-              <td><span class="badge">{{ f.role_title }}</span></td>
-              <td dir="ltr">{{ f.mobile || f.phone || '—' }}</td>
+              <td><span class="badge badge-neutral">{{ f.role_title }}</span></td>
+              <td dir="ltr" class="tabular">{{ f.mobile || f.phone || '—' }}</td>
               <td>{{ f.office_hours || '—' }}</td>
-              <td style="display: flex; gap: 6px">
-                <button class="btn btn-outline btn-sm" @click="editFigure(f)">ویرایش</button>
-                <button class="btn btn-danger btn-sm" @click="deleteFigure(f.id)"><Trash2 :size="14" /></button>
+              <td>
+                <div style="display: flex; gap: 6px">
+                  <button type="button" class="btn btn-outline btn-sm" @click="editFigure(f)">ویرایش</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-icon" @click="deleteFigure(f.id)"><Trash2 :size="14" /></button>
+                </div>
               </td>
             </tr>
+            <tr v-if="!figures.length"><td colspan="5" class="muted" style="text-align: center; padding: 24px">موردی ثبت نشده است.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- 2. Youth Hub Programs -->
-    <div v-if="adminStore.hasPermission('youth.manage')" class="card" style="margin-bottom: 20px">
-      <div class="sec-head">
+    <!-- 2. Youth Programs -->
+    <div v-else-if="activeTab === 'youth' && canYouth" class="card">
+      <div class="card-header">
         <div>
-          <h3 style="margin: 0">۲. برنامه‌های بخش ویژه نوجوانان ({{ youthPrograms.length }})</h3>
-          <p class="muted" style="margin: 2px 0 0">نمایش در دکمه «نوجوانان» بالای سایت (/youth)</p>
+          <h2 class="card-title">برنامه‌های بخش ویژه نوجوانان</h2>
+          <p class="card-desc">نمایش در صفحه نوجوانان (/youth)</p>
         </div>
-        <button class="btn btn-accent btn-sm" @click="resetYouth(); showYouthForm = !showYouthForm">
-          <Plus :size="14" /> {{ showYouthForm ? 'بستن' : 'افزودن برنامه نوجوانان' }}
+        <button type="button" class="btn btn-accent btn-sm" @click="resetYouth(); showYouthForm = !showYouthForm">
+          <Plus :size="14" /> {{ showYouthForm ? 'بستن فرم' : 'افزودن برنامه نوجوانان' }}
         </button>
       </div>
 
-      <form v-if="showYouthForm" class="grid-form" @submit.prevent="saveYouth">
+      <form v-if="showYouthForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveYouth">
         <div class="field"><label>عنوان برنامه *</label><input v-model="youthForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required /></div>
         <div class="field"><label>زمان برگزاری</label><input v-model="youthForm.schedule" class="input" /></div>
-        <div class="field"><label>نام مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
+        <div class="field"><label>مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="youthForm.badge" class="input" /></div>
-        <div class="field"><label>اسلاگ رویداد مرتبط (اختیاری)</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
+        <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="youthForm.description" class="textarea" rows="2" /></div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 14px">
-          <label><input v-model="youthForm.is_active" type="checkbox" /> فعال</label>
+        <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
+          <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="youthForm.is_active" type="checkbox" /> فعال</label>
+          <button type="submit" class="btn btn-primary btn-sm">ذخیره برنامه</button>
         </div>
-        <div><button type="submit" class="btn btn-primary">ذخیره برنامه</button></div>
       </form>
 
       <div class="table-wrap">
         <table>
-          <thead><tr><th>عنوان</th><th>دسته</th><th>زمان</th><th>مسئول</th><th>عملیات</th></tr></thead>
+          <thead><tr><th>عنوان</th><th>دسته</th><th>زمان</th><th>مربی</th><th>عملیات</th></tr></thead>
           <tbody>
             <tr v-for="y in youthPrograms" :key="y.id">
               <td><strong>{{ y.title }}</strong></td>
-              <td><span class="badge">{{ y.category }}</span></td>
+              <td><span class="badge badge-neutral">{{ y.category }}</span></td>
               <td>{{ y.schedule || '—' }}</td>
               <td>{{ y.mentor_name || '—' }}</td>
-              <td style="display: flex; gap: 6px">
-                <button class="btn btn-outline btn-sm" @click="editYouth(y)">ویرایش</button>
-                <button class="btn btn-danger btn-sm" @click="deleteYouth(y.id)"><Trash2 :size="14" /></button>
+              <td>
+                <div style="display: flex; gap: 6px">
+                  <button type="button" class="btn btn-outline btn-sm" @click="editYouth(y)">ویرایش</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-icon" @click="deleteYouth(y.id)"><Trash2 :size="14" /></button>
+                </div>
               </td>
             </tr>
+            <tr v-if="!youthPrograms.length"><td colspan="5" class="muted" style="text-align: center; padding: 24px">برنامه‌ای ثبت نشده است.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- 3. Basij Hub Programs -->
-    <div v-if="adminStore.hasPermission('basij.manage')" class="card" style="margin-bottom: 20px">
-      <div class="sec-head">
+    <!-- 3. Basij Programs -->
+    <div v-else-if="activeTab === 'basij' && canBasij" class="card">
+      <div class="card-header">
         <div>
-          <h3 style="margin: 0">۳. برنامه‌های پایگاه مقاومت بسیج مسجد ({{ basijPrograms.length }})</h3>
-          <p class="muted" style="margin: 2px 0 0">نمایش در دکمه «بسیج» بالای سایت (/basij)</p>
+          <h2 class="card-title">برنامه‌های پایگاه مقاومت بسیج</h2>
+          <p class="card-desc">نمایش در صفحه پایگاه بسیج (/basij)</p>
         </div>
-        <button class="btn btn-accent btn-sm" @click="resetBasij(); showBasijForm = !showBasijForm">
-          <Plus :size="14" /> {{ showBasijForm ? 'بستن' : 'افزودن برنامه بسیج' }}
+        <button type="button" class="btn btn-accent btn-sm" @click="resetBasij(); showBasijForm = !showBasijForm">
+          <Plus :size="14" /> {{ showBasijForm ? 'بستن فرم' : 'افزودن برنامه بسیج' }}
         </button>
       </div>
 
-      <form v-if="showBasijForm" class="grid-form" @submit.prevent="saveBasij">
+      <form v-if="showBasijForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveBasij">
         <div class="field"><label>عنوان برنامه *</label><input v-model="basijForm.title" class="input" required /></div>
-        <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required placeholder="حلقه صالحین / جهادی / ورزشی / علمی" /></div>
+        <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required /></div>
         <div class="field"><label>زمان برگزاری</label><input v-model="basijForm.schedule" class="input" /></div>
         <div class="field"><label>مسئول / سرگروه</label><input v-model="basijForm.coordinator_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="basijForm.badge" class="input" /></div>
-        <div class="field"><label>اسلاگ رویداد مرتبط (اختیاری)</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>
+        <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="basijForm.description" class="textarea" rows="2" /></div>
-        <div style="grid-column: 1 / -1; display: flex; gap: 14px">
-          <label><input v-model="basijForm.is_active" type="checkbox" /> فعال</label>
+        <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
+          <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="basijForm.is_active" type="checkbox" /> فعال</label>
+          <button type="submit" class="btn btn-primary btn-sm">ذخیره برنامه بسیج</button>
         </div>
-        <div><button type="submit" class="btn btn-primary">ذخیره برنامه بسیج</button></div>
       </form>
 
       <div class="table-wrap">
@@ -397,50 +444,67 @@ onMounted(loadAll)
           <tbody>
             <tr v-for="b in basijPrograms" :key="b.id">
               <td><strong>{{ b.title }}</strong></td>
-              <td><span class="badge">{{ b.category }}</span></td>
+              <td><span class="badge badge-neutral">{{ b.category }}</span></td>
               <td>{{ b.schedule || '—' }}</td>
               <td>{{ b.coordinator_name || '—' }}</td>
-              <td style="display: flex; gap: 6px">
-                <button class="btn btn-outline btn-sm" @click="editBasij(b)">ویرایش</button>
-                <button class="btn btn-danger btn-sm" @click="deleteBasij(b.id)"><Trash2 :size="14" /></button>
+              <td>
+                <div style="display: flex; gap: 6px">
+                  <button type="button" class="btn btn-outline btn-sm" @click="editBasij(b)">ویرایش</button>
+                  <button type="button" class="btn btn-danger btn-sm btn-icon" @click="deleteBasij(b.id)"><Trash2 :size="14" /></button>
+                </div>
               </td>
             </tr>
+            <tr v-if="!basijPrograms.length"><td colspan="5" class="muted" style="text-align: center; padding: 24px">برنامه‌ای ثبت نشده است.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- 4. Program Enrollments -->
-    <div v-if="adminStore.hasAnyPermission(['registrations.manage', 'youth.manage', 'basij.manage'])" class="card table-wrap" style="margin-bottom: 20px">
-      <div class="sec-head">
-        <h3 style="margin: 0">۴. اعلام آمادگی‌های ثبت‌شده برای نوجوانان و بسیج ({{ enrollments.length }})</h3>
-        <button class="btn btn-outline btn-sm" @click="downloadEnrollmentsExcel"><Download :size="14" /> خروجی اکسل (.xlsx)</button>
+    <!-- 4. Enrollments -->
+    <div v-else-if="activeTab === 'enrollments' && canEnrollments" class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">اعلام آمادگی‌های ثبت‌شده</h2>
+          <p class="card-desc">درخواست‌های عضویت و شرکت در برنامه‌های نوجوانان و بسیج</p>
+        </div>
+        <button type="button" class="btn btn-accent btn-sm" @click="downloadEnrollmentsExcel">
+          <Download :size="14" /> خروجی اکسل (.xlsx)
+        </button>
       </div>
-      <table>
-        <thead><tr><th>کد پیگیری</th><th>بخش</th><th>برنامه</th><th>نام</th><th>موبایل</th><th>نوع کاربر</th></tr></thead>
-        <tbody>
-          <tr v-for="e in enrollments" :key="e.id">
-            <td dir="ltr">{{ e.tracking_code }}</td>
-            <td><span class="badge">{{ e.kind === 'youth' ? 'نوجوانان' : 'بسیج' }}</span></td>
-            <td>{{ e.program_title }}</td>
-            <td>{{ e.full_name }}</td>
-            <td dir="ltr">{{ e.mobile }}</td>
-            <td><span class="badge badge-blue">{{ e.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
-          </tr>
-          <tr v-if="!enrollments.length"><td colspan="6" class="muted">هنوز اعلام آمادگی ثبت نشده است.</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>کد پیگیری</th><th>بخش</th><th>برنامه</th><th>نام</th><th>موبایل</th><th>نوع کاربر</th></tr></thead>
+          <tbody>
+            <tr v-for="e in enrollments" :key="e.id">
+              <td dir="ltr" class="tabular"><code>{{ e.tracking_code }}</code></td>
+              <td><span class="badge badge-neutral">{{ e.kind === 'youth' ? 'نوجوانان' : 'بسیج' }}</span></td>
+              <td><strong>{{ e.program_title }}</strong></td>
+              <td>{{ e.full_name }}</td>
+              <td dir="ltr" class="tabular">{{ e.mobile }}</td>
+              <td><span class="badge badge-blue">{{ e.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
+            </tr>
+            <tr v-if="!enrollments.length"><td colspan="6" class="muted" style="text-align: center; padding: 24px">هنوز اعلام آمادگی ثبت نشده است.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
-    <!-- 5. Daily Hadiths -->
-    <div v-if="adminStore.hasPermission('posts.manage')" class="card" style="margin-bottom: 20px">
-      <h3 style="margin-top: 0">۵. کلام نور (حدیث روز — تغییر خودکار در آغاز هر روز یا انتخاب دستی مدیر)</h3>
-      <form class="grid-form" style="margin-bottom: 14px" @submit.prevent="addHadith">
+    <!-- 5. Hadiths -->
+    <div v-else-if="activeTab === 'hadiths' && canSpiritual" class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">کلام نور (حدیث روز)</h2>
+          <p class="card-desc">تغییر خودکار در آغاز هر روز یا انتخاب دستی برای نمایش در صفحه اصلی</p>
+        </div>
+      </div>
+
+      <form class="form-grid" style="margin-bottom: 18px" @submit.prevent="addHadith">
         <div class="field"><label>متن عربی (اختیاری)</label><input v-model="hadithForm.text_ar" class="input" /></div>
         <div class="field"><label>منبع و نام معصوم (ع)</label><input v-model="hadithForm.source" class="input" placeholder="امام علی (ع) — نهج‌البلاغه" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>ترجمه فارسی حدیث *</label><input v-model="hadithForm.text_fa" class="input" required /></div>
-        <div><button type="submit" class="btn btn-primary btn-sm">افزودن حدیث</button></div>
+        <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن حدیث</button></div>
       </form>
+
       <div class="table-wrap">
         <table>
           <thead><tr><th>ترجمه فارسی</th><th>منبع</th><th>انتخاب امروز</th><th>حذف</th></tr></thead>
@@ -448,15 +512,15 @@ onMounted(loadAll)
             <tr v-for="h in hadiths" :key="h.id">
               <td>
                 {{ h.text_fa }}
-                <span v-if="h.is_pinned_today" class="badge badge-green" style="margin-right: 6px">تنظیم‌شده برای امروز</span>
+                <span v-if="h.is_pinned_today" class="badge badge-green" style="margin-right: 6px">فعال امروز</span>
               </td>
               <td>{{ h.source }}</td>
               <td>
-                <button class="btn btn-sm" :class="h.is_pinned_today ? 'btn-accent' : 'btn-outline'" @click="pinHadithToday(h.id)">
+                <button type="button" class="btn btn-sm" :class="h.is_pinned_today ? 'btn-accent' : 'btn-outline'" @click="pinHadithToday(h.id)">
                   <Pin :size="13" /> {{ h.is_pinned_today ? 'برداشتن پین' : 'نمایش امروز' }}
                 </button>
               </td>
-              <td><button class="btn btn-danger btn-sm" @click="removeHadith(h.id)"><Trash2 :size="14" /></button></td>
+              <td><button type="button" class="btn btn-danger btn-sm btn-icon" @click="removeHadith(h.id)"><Trash2 :size="14" /></button></td>
             </tr>
           </tbody>
         </table>
@@ -464,9 +528,15 @@ onMounted(loadAll)
     </div>
 
     <!-- 6. Devotional Texts -->
-    <div v-if="adminStore.hasPermission('posts.manage')" class="card">
-      <h3 style="margin-top: 0">۶. صحیفه سجادیه، مفاتیح الجنان و نهج‌البلاغه ({{ devotionalTexts.length }})</h3>
-      <form class="grid-form" style="margin-bottom: 14px" @submit.prevent="addDevotional">
+    <div v-else-if="activeTab === 'devotionals' && canSpiritual" class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">صحیفه سجادیه، مفاتیح الجنان و نهج‌البلاغه</h2>
+          <p class="card-desc">متون نمایشی در صفحه قرآن و کتابخانه معنوی</p>
+        </div>
+      </div>
+
+      <form class="form-grid" style="margin-bottom: 18px" @submit.prevent="addDevotional">
         <div class="field">
           <label>مجموعه</label>
           <select v-model="devotionalForm.collection" class="select">
@@ -480,17 +550,18 @@ onMounted(loadAll)
         <div class="field"><label>منبع</label><input v-model="devotionalForm.source" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>متن عربی (اختیاری)</label><textarea v-model="devotionalForm.text_ar" class="textarea" rows="2" dir="rtl" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>ترجمه / متن فارسی *</label><textarea v-model="devotionalForm.text_fa" class="textarea" rows="2" required /></div>
-        <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن به بخش قرآن و ادعیه</button></div>
+        <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن به کتابخانه</button></div>
       </form>
+
       <div class="table-wrap">
         <table>
           <thead><tr><th>کتاب</th><th>عنوان</th><th>دسته</th><th>حذف</th></tr></thead>
           <tbody>
             <tr v-for="d in devotionalTexts" :key="d.id">
-              <td><span class="badge">{{ collectionLabel(d.collection) }}</span></td>
-              <td><strong>{{ d.title }}</strong><div class="muted" style="font-size: 0.78rem">{{ d.source }}</div></td>
+              <td><span class="badge badge-neutral">{{ collectionLabel(d.collection) }}</span></td>
+              <td><strong>{{ d.title }}</strong><div class="muted text-sm">{{ d.source }}</div></td>
               <td>{{ d.category }}</td>
-              <td><button class="btn btn-danger btn-sm" @click="removeDevotional(d.id)"><Trash2 :size="14" /></button></td>
+              <td><button type="button" class="btn btn-danger btn-sm btn-icon" @click="removeDevotional(d.id)"><Trash2 :size="14" /></button></td>
             </tr>
           </tbody>
         </table>
@@ -498,8 +569,3 @@ onMounted(loadAll)
     </div>
   </AdminLayout>
 </template>
-
-<style scoped>
-.sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-.grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
-</style>
