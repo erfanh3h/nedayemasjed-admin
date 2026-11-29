@@ -4,10 +4,18 @@ import { Plus, Trash2 } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { HadithItem, MosqueFigureItem, YouthProgramItem } from '../types'
+import type {
+  BasijProgramItem,
+  HadithItem,
+  MosqueFigureItem,
+  ProgramEnrollmentItem,
+  YouthProgramItem,
+} from '../types'
 
 const figures = ref<MosqueFigureItem[]>([])
 const youthPrograms = ref<YouthProgramItem[]>([])
+const basijPrograms = ref<BasijProgramItem[]>([])
+const enrollments = ref<ProgramEnrollmentItem[]>([])
 const hadiths = ref<HadithItem[]>([])
 
 const showFigureForm = ref(false)
@@ -36,8 +44,26 @@ const youthForm = reactive({
   mentor_name: '',
   badge: 'نوجوانان',
   cover_image_url: '',
-  action_label: 'مشاهده و ثبت‌نام',
-  action_url: '/events',
+  action_label: 'اعلام آمادگی / ثبت‌نام',
+  action_url: '',
+  linked_event_slug: '',
+  is_active: true,
+  order: 1,
+})
+
+const showBasijForm = ref(false)
+const editingBasijId = ref<string | null>(null)
+const basijForm = reactive({
+  title: '',
+  category: 'حلقه صالحین',
+  description: '',
+  schedule: '',
+  coordinator_name: '',
+  badge: 'بسیج',
+  cover_image_url: '',
+  action_label: 'اعلام آمادگی / عضویت',
+  action_url: '',
+  linked_event_slug: '',
   is_active: true,
   order: 1,
 })
@@ -51,6 +77,10 @@ async function loadAll() {
   }
   if (adminStore.hasPermission('events.manage')) {
     tasks.push(AdminApi.getYouthPrograms().then((r) => (youthPrograms.value = r.items)))
+    tasks.push(AdminApi.getBasijPrograms().then((r) => (basijPrograms.value = r.items)))
+  }
+  if (adminStore.hasPermission('registrations.manage')) {
+    tasks.push(AdminApi.getProgramEnrollments().then((r) => (enrollments.value = r.items)))
   }
   if (adminStore.hasPermission('posts.manage')) {
     tasks.push(AdminApi.getHadiths().then((r) => (hadiths.value = r.items)))
@@ -107,8 +137,9 @@ function resetYouth() {
   youthForm.mentor_name = ''
   youthForm.badge = 'نوجوانان'
   youthForm.cover_image_url = ''
-  youthForm.action_label = 'مشاهده و ثبت‌نام'
-  youthForm.action_url = '/events'
+  youthForm.action_label = 'اعلام آمادگی / ثبت‌نام'
+  youthForm.action_url = ''
+  youthForm.linked_event_slug = ''
   youthForm.is_active = true
   youthForm.order = youthPrograms.value.length + 1
 }
@@ -137,6 +168,46 @@ async function deleteYouth(id: string) {
   await loadAll()
 }
 
+function resetBasij() {
+  editingBasijId.value = null
+  basijForm.title = ''
+  basijForm.category = 'حلقه صالحین'
+  basijForm.description = ''
+  basijForm.schedule = ''
+  basijForm.coordinator_name = ''
+  basijForm.badge = 'بسیج'
+  basijForm.cover_image_url = ''
+  basijForm.action_label = 'اعلام آمادگی / عضویت'
+  basijForm.action_url = ''
+  basijForm.linked_event_slug = ''
+  basijForm.is_active = true
+  basijForm.order = basijPrograms.value.length + 1
+}
+
+function editBasij(b: BasijProgramItem) {
+  editingBasijId.value = b.id
+  Object.assign(basijForm, b)
+  showBasijForm.value = true
+}
+
+async function saveBasij() {
+  if (editingBasijId.value) {
+    await AdminApi.updateBasijProgram(editingBasijId.value, { ...basijForm })
+    adminStore.toast('برنامه بسیج ویرایش شد.', 'success')
+  } else {
+    await AdminApi.createBasijProgram({ ...basijForm })
+    adminStore.toast('برنامه جدید بسیج اضافه شد.', 'success')
+  }
+  showBasijForm.value = false
+  resetBasij()
+  await loadAll()
+}
+
+async function deleteBasij(id: string) {
+  await AdminApi.deleteBasijProgram(id)
+  await loadAll()
+}
+
 async function addHadith() {
   await AdminApi.createHadith({ ...hadithForm, is_active: true })
   hadithForm.text_ar = ''
@@ -156,7 +227,7 @@ onMounted(loadAll)
 
 <template>
   <AdminLayout>
-    <h1 style="margin-top: 0">مدیریت مسئولین و چهره‌های مسجد، بخش نوجوانان و کلام نور</h1>
+    <h1 style="margin-top: 0">مدیریت مسئولین مسجد، بخش نوجوانان، پایگاه بسیج و کلام نور</h1>
 
     <!-- 1. Mosque Figures -->
     <div v-if="adminStore.hasPermission('submissions.manage')" class="card" style="margin-bottom: 20px">
@@ -210,7 +281,7 @@ onMounted(loadAll)
     <div v-if="adminStore.hasPermission('events.manage')" class="card" style="margin-bottom: 20px">
       <div class="sec-head">
         <div>
-          <h3 style="margin: 0">۲. برنامه‌ها و امکانات بخش ویژه نوجوانان ({{ youthPrograms.length }})</h3>
+          <h3 style="margin: 0">۲. برنامه‌های بخش ویژه نوجوانان ({{ youthPrograms.length }})</h3>
           <p class="muted" style="margin: 2px 0 0">نمایش در دکمه «نوجوانان» بالای سایت (/youth)</p>
         </div>
         <button class="btn btn-accent btn-sm" @click="resetYouth(); showYouthForm = !showYouthForm">
@@ -220,13 +291,11 @@ onMounted(loadAll)
 
       <form v-if="showYouthForm" class="grid-form" @submit.prevent="saveYouth">
         <div class="field"><label>عنوان برنامه *</label><input v-model="youthForm.title" class="input" required /></div>
-        <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required placeholder="ورزشی و اردو / معرفتی / مهارتی" /></div>
+        <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required /></div>
         <div class="field"><label>زمان برگزاری</label><input v-model="youthForm.schedule" class="input" /></div>
         <div class="field"><label>نام مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="youthForm.badge" class="input" /></div>
-        <div class="field"><label>متن دکمه اقدام</label><input v-model="youthForm.action_label" class="input" /></div>
-        <div class="field"><label>لینک دکمه (مثلاً /events یا /contact)</label><input v-model="youthForm.action_url" class="input" dir="ltr" /></div>
-        <div class="field"><label>تصویر کاور</label><input v-model="youthForm.cover_image_url" class="input" dir="ltr" /></div>
+        <div class="field"><label>اسلاگ رویداد مرتبط (اختیاری)</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="youthForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; gap: 14px">
           <label><input v-model="youthForm.is_active" type="checkbox" /> فعال</label>
@@ -253,9 +322,73 @@ onMounted(loadAll)
       </div>
     </div>
 
-    <!-- 3. Daily Hadiths -->
+    <!-- 3. Basij Hub Programs -->
+    <div v-if="adminStore.hasPermission('events.manage')" class="card" style="margin-bottom: 20px">
+      <div class="sec-head">
+        <div>
+          <h3 style="margin: 0">۳. برنامه‌های پایگاه مقاومت بسیج مسجد ({{ basijPrograms.length }})</h3>
+          <p class="muted" style="margin: 2px 0 0">نمایش در دکمه «بسیج» بالای سایت (/basij)</p>
+        </div>
+        <button class="btn btn-accent btn-sm" @click="resetBasij(); showBasijForm = !showBasijForm">
+          <Plus :size="14" /> {{ showBasijForm ? 'بستن' : 'افزودن برنامه بسیج' }}
+        </button>
+      </div>
+
+      <form v-if="showBasijForm" class="grid-form" @submit.prevent="saveBasij">
+        <div class="field"><label>عنوان برنامه *</label><input v-model="basijForm.title" class="input" required /></div>
+        <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required placeholder="حلقه صالحین / جهادی / ورزشی / علمی" /></div>
+        <div class="field"><label>زمان برگزاری</label><input v-model="basijForm.schedule" class="input" /></div>
+        <div class="field"><label>مسئول / سرگروه</label><input v-model="basijForm.coordinator_name" class="input" /></div>
+        <div class="field"><label>برچسب کارت</label><input v-model="basijForm.badge" class="input" /></div>
+        <div class="field"><label>اسلاگ رویداد مرتبط (اختیاری)</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>
+        <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="basijForm.description" class="textarea" rows="2" /></div>
+        <div style="grid-column: 1 / -1; display: flex; gap: 14px">
+          <label><input v-model="basijForm.is_active" type="checkbox" /> فعال</label>
+        </div>
+        <div><button type="submit" class="btn btn-primary">ذخیره برنامه بسیج</button></div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>عنوان</th><th>دسته</th><th>زمان</th><th>مسئول</th><th>عملیات</th></tr></thead>
+          <tbody>
+            <tr v-for="b in basijPrograms" :key="b.id">
+              <td><strong>{{ b.title }}</strong></td>
+              <td><span class="badge">{{ b.category }}</span></td>
+              <td>{{ b.schedule || '—' }}</td>
+              <td>{{ b.coordinator_name || '—' }}</td>
+              <td style="display: flex; gap: 6px">
+                <button class="btn btn-outline btn-sm" @click="editBasij(b)">ویرایش</button>
+                <button class="btn btn-danger btn-sm" @click="deleteBasij(b.id)"><Trash2 :size="14" /></button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. Program Enrollments -->
+    <div v-if="adminStore.hasPermission('registrations.manage')" class="card table-wrap" style="margin-bottom: 20px">
+      <h3 style="margin-top: 0">۴. اعلام آمادگی‌های ثبت‌شده برای نوجوانان و بسیج ({{ enrollments.length }})</h3>
+      <table>
+        <thead><tr><th>کد پیگیری</th><th>بخش</th><th>برنامه</th><th>نام</th><th>موبایل</th><th>نوع کاربر</th></tr></thead>
+        <tbody>
+          <tr v-for="e in enrollments" :key="e.id">
+            <td dir="ltr">{{ e.tracking_code }}</td>
+            <td><span class="badge">{{ e.kind === 'youth' ? 'نوجوانان' : 'بسیج' }}</span></td>
+            <td>{{ e.program_title }}</td>
+            <td>{{ e.full_name }}</td>
+            <td dir="ltr">{{ e.mobile }}</td>
+            <td><span class="badge badge-blue">{{ e.actor_type === 'user' ? 'عضو' : 'مهمان' }}</span></td>
+          </tr>
+          <tr v-if="!enrollments.length"><td colspan="6" class="muted">هنوز اعلام آمادگی ثبت نشده است.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 5. Daily Hadiths -->
     <div v-if="adminStore.hasPermission('posts.manage')" class="card">
-      <h3 style="margin-top: 0">۳. کلام نور (حدیث روز صفحه اصلی)</h3>
+      <h3 style="margin-top: 0">۵. کلام نور (حدیث روز صفحه اصلی)</h3>
       <form class="grid-form" style="margin-bottom: 14px" @submit.prevent="addHadith">
         <div class="field"><label>متن عربی (اختیاری)</label><input v-model="hadithForm.text_ar" class="input" /></div>
         <div class="field"><label>منبع و نام معصوم (ع)</label><input v-model="hadithForm.source" class="input" placeholder="امام علی (ع) — نهج‌البلاغه" /></div>

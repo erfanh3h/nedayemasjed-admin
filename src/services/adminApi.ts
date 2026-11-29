@@ -1,6 +1,7 @@
 import type {
   AdminUser,
   AuditLogItem,
+  BasijProgramItem,
   CampaignItem,
   EventItem,
   EventRegistrationItem,
@@ -11,6 +12,7 @@ import type {
   PaymentItem,
   PermissionMeta,
   PostItem,
+  ProgramEnrollmentItem,
   PublicUserItem,
   ReportsOverview,
   RoleDefinition,
@@ -180,11 +182,18 @@ export class AdminApi {
   }
 
   // Users, Submissions, Admins, Audit
-  static getUsers(): Promise<{ items: PublicUserItem[] }> {
-    return this.request('/api/admin/users')
+  static getUsers(affiliation?: string): Promise<{ items: PublicUserItem[] }> {
+    const suffix = affiliation ? `?affiliation=${encodeURIComponent(affiliation)}` : ''
+    return this.request(`/api/admin/users${suffix}`)
   }
   static toggleUserActive(id: string): Promise<{ id: string; is_active: boolean }> {
     return this.request(`/api/admin/users/${id}/toggle-active`, { method: 'PATCH' })
+  }
+  static updateUserAffiliation(
+    id: string,
+    body: { is_youth_member?: boolean; is_basij_member?: boolean; youth_track?: string; basij_unit?: string },
+  ): Promise<PublicUserItem> {
+    return this.request(`/api/admin/users/${id}/affiliation`, { method: 'PATCH', body: JSON.stringify(body) })
   }
   static getSubmissions(): Promise<{ items: SubmissionItem[] }> {
     return this.request('/api/admin/submissions')
@@ -228,6 +237,22 @@ export class AdminApi {
   }
   static deleteYouthProgram(id: string): Promise<void> {
     return this.request(`/api/admin/youth/${id}`, { method: 'DELETE' })
+  }
+  static getBasijPrograms(): Promise<{ items: BasijProgramItem[] }> {
+    return this.request('/api/admin/basij')
+  }
+  static createBasijProgram(body: Partial<BasijProgramItem>): Promise<BasijProgramItem> {
+    return this.request('/api/admin/basij', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateBasijProgram(id: string, body: Partial<BasijProgramItem>): Promise<BasijProgramItem> {
+    return this.request(`/api/admin/basij/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteBasijProgram(id: string): Promise<void> {
+    return this.request(`/api/admin/basij/${id}`, { method: 'DELETE' })
+  }
+  static getProgramEnrollments(kind?: string): Promise<{ items: ProgramEnrollmentItem[] }> {
+    const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : ''
+    return this.request(`/api/admin/programs/enrollments${suffix}`)
   }
   static getHadiths(): Promise<{ items: HadithItem[] }> {
     return this.request('/api/admin/hadiths')

@@ -10,6 +10,7 @@ const submissions = ref<SubmissionItem[]>([])
 const users = ref<PublicUserItem[]>([])
 const faqs = ref<FaqItem[]>([])
 const showFaqForm = ref(false)
+const userAffiliationFilter = ref('')
 
 const faqForm = reactive({
   question: '',
@@ -26,9 +27,15 @@ async function loadAll() {
     tasks.push(AdminApi.getFaqs().then((r) => (faqs.value = r.items)))
   }
   if (adminStore.hasPermission('users.manage')) {
-    tasks.push(AdminApi.getUsers().then((r) => (users.value = r.items)))
+    tasks.push(AdminApi.getUsers(userAffiliationFilter.value || undefined).then((r) => (users.value = r.items)))
   }
   await Promise.all(tasks)
+}
+
+async function toggleUserAffiliation(u: PublicUserItem, field: 'is_youth_member' | 'is_basij_member') {
+  await AdminApi.updateUserAffiliation(u.id, { [field]: !u[field] })
+  adminStore.toast('وضعیت عضویت اختیاری کاربر به‌روزرسانی شد.', 'success')
+  await loadAll()
 }
 
 async function updateSubStatus(id: string, status: string) {
@@ -137,14 +144,38 @@ onMounted(loadAll)
     </div>
 
     <div v-if="adminStore.hasPermission('users.manage')" class="card table-wrap">
-      <h3 style="margin-top: 0">کاربران عضو وب‌سایت ({{ users.length }})</h3>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px">
+        <h3 style="margin: 0">کاربران عضو وب‌سایت و ارتباط با نوجوانان/بسیج ({{ users.length }})</h3>
+        <select v-model="userAffiliationFilter" class="select" style="max-width: 220px" @change="loadAll">
+          <option value="">همه اعضا</option>
+          <option value="youth">اعضای نوجوانان</option>
+          <option value="basij">اعضای بسیج مسجد</option>
+        </select>
+      </div>
       <table>
-        <thead><tr><th>نام</th><th>موبایل</th><th>ایمیل</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+        <thead><tr><th>نام</th><th>موبایل</th><th>عضویت‌های اختیاری (نوجوان / بسیج)</th><th>وضعیت</th><th>عملیات</th></tr></thead>
         <tbody>
           <tr v-for="u in users" :key="u.id">
-            <td><strong>{{ u.full_name }}</strong></td>
+            <td><strong>{{ u.full_name }}</strong><div class="muted" dir="ltr">{{ u.email || '' }}</div></td>
             <td dir="ltr">{{ u.mobile }}</td>
-            <td dir="ltr">{{ u.email || '—' }}</td>
+            <td>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button
+                  class="btn btn-sm"
+                  :class="u.is_youth_member ? 'btn-accent' : 'btn-outline'"
+                  @click="toggleUserAffiliation(u, 'is_youth_member')"
+                >
+                  {{ u.is_youth_member ? '✓ عضو نوجوانان' : '+ نوجوانان' }}
+                </button>
+                <button
+                  class="btn btn-sm"
+                  :class="u.is_basij_member ? 'btn-primary' : 'btn-outline'"
+                  @click="toggleUserAffiliation(u, 'is_basij_member')"
+                >
+                  {{ u.is_basij_member ? '✓ عضو بسیج' : '+ بسیج' }}
+                </button>
+              </div>
+            </td>
             <td><span class="badge" :class="u.is_active ? 'badge-green' : 'badge-red'">{{ u.is_active ? 'فعال' : 'مسدود' }}</span></td>
             <td><button class="btn btn-outline btn-sm" @click="toggleUser(u.id)">تغییر وضعیت</button></td>
           </tr>

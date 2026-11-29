@@ -113,8 +113,10 @@ export interface SiteSettings {
     enable_card_transfer: boolean
     card_number: string
     card_holder_name: string
-    sms_provider: 'sandbox' | 'kavenegar' | 'smsir'
+    sms_provider: 'sandbox' | 'ippanel' | 'kavenegar' | 'smsir'
     sms_api_key: string
+    sms_pattern_code: string
+    sms_originator: string
     zikr_enabled: boolean
     zikr_title: string
     zikr_phrase: string
@@ -127,6 +129,9 @@ export interface SiteSettings {
     youth_title: string
     youth_subtitle: string
     youth_age_range: string
+    basij_enabled: boolean
+    basij_title: string
+    basij_subtitle: string
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
@@ -276,8 +281,38 @@ export interface YouthProgramItem {
   cover_image_url: string
   action_label: string
   action_url: string
+  linked_event_slug?: string
   is_active: boolean
   order: number
+}
+
+export interface BasijProgramItem {
+  id: string
+  title: string
+  category: string
+  description: string
+  schedule: string
+  coordinator_name: string
+  badge: string
+  cover_image_url: string
+  action_label: string
+  action_url: string
+  linked_event_slug?: string
+  is_active: boolean
+  order: number
+}
+
+export interface ProgramEnrollmentItem {
+  id: string
+  tracking_code: string
+  kind: 'youth' | 'basij'
+  program_id: string
+  program_title: string
+  actor_type: 'user' | 'guest'
+  full_name: string
+  mobile: string
+  note: string
+  created_at: string
 }
 
 export interface HadithItem {
@@ -320,6 +355,10 @@ export interface PublicUserItem {
   full_name: string
   mobile: string
   email: string | null
+  is_youth_member?: boolean
+  is_basij_member?: boolean
+  youth_track?: string | null
+  basij_unit?: string | null
   is_active: boolean
   created_at: string
 }

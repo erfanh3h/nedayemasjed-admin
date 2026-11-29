@@ -209,6 +209,16 @@ async function saveSettings() {
               </select>
             </div>
             <div class="field"><label>پیام وضعیت درگاه مستقیم</label><input v-model="settings.features.direct_gateway_note" class="input" /></div>
+            <div class="field">
+              <label>پنل پیامک OTP</label>
+              <select v-model="settings.features.sms_provider" class="select">
+                <option value="sandbox">حالت آزمایشی (کد ثابت 1234)</option>
+                <option value="ippanel">IPPanel (مشابه کافه فکر)</option>
+              </select>
+            </div>
+            <div v-if="settings.features.sms_provider === 'ippanel'" class="field"><label>کلید API پیامک</label><input v-model="settings.features.sms_api_key" class="input" dir="ltr" /></div>
+            <div v-if="settings.features.sms_provider === 'ippanel'" class="field"><label>کد الگو (Pattern Code)</label><input v-model="settings.features.sms_pattern_code" class="input" dir="ltr" /></div>
+            <div v-if="settings.features.sms_provider === 'ippanel'" class="field"><label>شماره فرستنده</label><input v-model="settings.features.sms_originator" class="input" dir="ltr" /></div>
           </div>
         </div>
 
@@ -227,6 +237,8 @@ async function saveSettings() {
             <div class="field"><label>عنوان بخش نوجوانان</label><input v-model="settings.features.youth_title" class="input" /></div>
             <div class="field"><label>بازه سنی نوجوانان</label><input v-model="settings.features.youth_age_range" class="input" /></div>
             <div class="field" style="grid-column: 1 / -1"><label>توضیح صفحه نوجوانان</label><input v-model="settings.features.youth_subtitle" class="input" /></div>
+            <div class="field"><label>عنوان بخش بسیج</label><input v-model="settings.features.basij_title" class="input" /></div>
+            <div class="field"><label>توضیح صفحه بسیج</label><input v-model="settings.features.basij_subtitle" class="input" /></div>
             <div class="field">
               <label>ترجمه پیش‌فرض قرآن</label>
               <select v-model="settings.features.quran_translation" class="select">
@@ -244,6 +256,7 @@ async function saveSettings() {
             <label><input v-model="settings.features.quran_enabled" type="checkbox" /> فعال‌سازی بخش قرآن آنلاین</label>
             <label><input v-model="settings.features.quran_show_audio" type="checkbox" /> نمایش صوت تلاوت آیات قرآن</label>
             <label><input v-model="settings.features.youth_enabled" type="checkbox" /> فعال‌سازی بخش نوجوانان در بالای سایت</label>
+            <label><input v-model="settings.features.basij_enabled" type="checkbox" /> فعال‌سازی بخش بسیج در بالای سایت</label>
           </div>
           <p class="muted" style="margin-top: 10px">نکته: اوقات شرعی به صورت خودکار بر اساس محاسبات نجومی استان انتخابی کاربر (پیش‌فرض: قم) نمایش داده می‌شود.</p>
         </div>
