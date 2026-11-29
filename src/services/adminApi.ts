@@ -1,0 +1,192 @@
+import type {
+  AdminUser,
+  AuditLogItem,
+  CampaignItem,
+  EventItem,
+  EventRegistrationItem,
+  MediaItem,
+  PaymentItem,
+  PostItem,
+  PublicUserItem,
+  ReportsOverview,
+  SiteSettings,
+  SubmissionItem,
+} from '../types'
+
+const TOKEN_KEY = 'nedayemasjed_admin_token'
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+export class AdminApi {
+  static getToken(): string | null {
+    return localStorage.getItem(TOKEN_KEY)
+  }
+
+  static setToken(token: string | null): void {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token)
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+    }
+  }
+
+  private static async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const isFormData = options.body instanceof FormData
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(options.headers as Record<string, string>),
+    }
+    const token = this.getToken()
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
+    const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const msg = typeof data?.detail === 'string' ? data.detail : 'خطا در اجرای عملیات'
+      throw new Error(msg)
+    }
+    return data as T
+  }
+
+  static login(username: string, password: string): Promise<{ access_token: string; admin: AdminUser }> {
+    return this.request('/api/admin/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    })
+  }
+
+  static me(): Promise<{ admin: AdminUser }> {
+    return this.request('/api/admin/auth/me')
+  }
+
+  static changePassword(current_password: string, new_password: string): Promise<{ updated: boolean }> {
+    return this.request('/api/admin/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
+    })
+  }
+
+  // Settings
+  static getSettings(): Promise<SiteSettings> {
+    return this.request('/api/admin/settings')
+  }
+
+  static updateSettings(payload: Partial<SiteSettings>): Promise<SiteSettings> {
+    return this.request('/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  // Reports
+  static getReportsOverview(): Promise<ReportsOverview> {
+    return this.request('/api/admin/reports/overview')
+  }
+
+  static async downloadAuthenticatedFile(path: string, filename: string): Promise<void> {
+    const token = this.getToken()
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('خطا در دانلود فایل')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // Posts
+  static getPosts(): Promise<{ items: PostItem[] }> {
+    return this.request('/api/admin/posts')
+  }
+  static createPost(body: Partial<PostItem>): Promise<PostItem> {
+    return this.request('/api/admin/posts', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updatePost(id: string, body: Partial<PostItem>): Promise<PostItem> {
+    return this.request(`/api/admin/posts/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deletePost(id: string): Promise<void> {
+    return this.request(`/api/admin/posts/${id}`, { method: 'DELETE' })
+  }
+
+  // Events
+  static getEvents(): Promise<{ items: EventItem[] }> {
+    return this.request('/api/admin/events')
+  }
+  static createEvent(body: Partial<EventItem>): Promise<EventItem> {
+    return this.request('/api/admin/events', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateEvent(id: string, body: Partial<EventItem>): Promise<EventItem> {
+    return this.request(`/api/admin/events/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteEvent(id: string): Promise<void> {
+    return this.request(`/api/admin/events/${id}`, { method: 'DELETE' })
+  }
+  static getEventRegistrations(eventId: string): Promise<{ items: EventRegistrationItem[] }> {
+    return this.request(`/api/admin/events/${eventId}/registrations`)
+  }
+  static updateRegistrationStatus(regId: string, status: EventRegistrationItem['status']): Promise<EventRegistrationItem> {
+    return this.request(`/api/admin/registrations/${regId}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+  }
+
+  // Campaigns & Payments
+  static getCampaigns(): Promise<{ items: CampaignItem[] }> {
+    return this.request('/api/admin/campaigns')
+  }
+  static createCampaign(body: Partial<CampaignItem>): Promise<CampaignItem> {
+    return this.request('/api/admin/campaigns', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static updateCampaign(id: string, body: Partial<CampaignItem>): Promise<CampaignItem> {
+    return this.request(`/api/admin/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+  static deleteCampaign(id: string): Promise<void> {
+    return this.request(`/api/admin/campaigns/${id}`, { method: 'DELETE' })
+  }
+  static getPayments(params: { status?: string; actor_type?: string; q?: string } = {}): Promise<{ items: PaymentItem[] }> {
+    const qs = new URLSearchParams()
+    if (params.status) qs.set('status', params.status)
+    if (params.actor_type) qs.set('actor_type', params.actor_type)
+    if (params.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/admin/payments${suffix}`)
+  }
+
+  // Media
+  static getMedia(): Promise<{ items: MediaItem[] }> {
+    return this.request('/api/admin/media')
+  }
+  static uploadMedia(formData: FormData): Promise<MediaItem> {
+    return this.request('/api/admin/media/upload', { method: 'POST', body: formData })
+  }
+  static deleteMedia(id: string): Promise<void> {
+    return this.request(`/api/admin/media/${id}`, { method: 'DELETE' })
+  }
+
+  // Users, Submissions, Admins, Audit
+  static getUsers(): Promise<{ items: PublicUserItem[] }> {
+    return this.request('/api/admin/users')
+  }
+  static toggleUserActive(id: string): Promise<{ id: string; is_active: boolean }> {
+    return this.request(`/api/admin/users/${id}/toggle-active`, { method: 'PATCH' })
+  }
+  static getSubmissions(): Promise<{ items: SubmissionItem[] }> {
+    return this.request('/api/admin/submissions')
+  }
+  static updateSubmission(id: string, body: { status?: string; admin_note?: string }): Promise<SubmissionItem> {
+    return this.request(`/api/admin/submissions/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+  }
+  static getAdmins(): Promise<{ items: AdminUser[] }> {
+    return this.request('/api/admin/admins')
+  }
+  static createAdmin(body: { username: string; full_name: string; password: string; role: string }): Promise<AdminUser> {
+    return this.request('/api/admin/admins', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static getAuditLogs(): Promise<{ items: AuditLogItem[] }> {
+    return this.request('/api/admin/audit-logs')
+  }
+}

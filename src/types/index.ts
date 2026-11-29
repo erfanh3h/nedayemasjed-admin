@@ -1,0 +1,259 @@
+export interface AdminUser {
+  id: string
+  username: string
+  full_name: string
+  role: 'superadmin' | 'editor' | 'accountant'
+  is_active: boolean
+  created_at: string
+  last_login_at: string | null
+}
+
+export interface NavLinkItem {
+  id: string
+  label: string
+  path: string
+  visible: boolean
+  open_new_tab: boolean
+  order: number
+}
+
+export interface HomeSectionItem {
+  id: string
+  type: string
+  title: string
+  subtitle: string
+  enabled: boolean
+  order: number
+  limit: number
+}
+
+export interface SiteSettings {
+  site_name: string
+  site_subtitle: string
+  seo_description: string
+  logo_url: string
+  favicon_url: string
+  theme: {
+    primary_color: string
+    accent_color: string
+    default_mode: 'light' | 'dark'
+    hero_title: string
+    hero_subtitle: string
+    hero_image_url: string
+    hero_cta_text: string
+    hero_cta_link: string
+    secondary_cta_text: string
+    secondary_cta_link: string
+    announcement_enabled: boolean
+    announcement_text: string
+    announcement_link: string
+  }
+  contact: {
+    address: string
+    phone: string
+    email: string
+    eitaa_id: string
+    eitaa_channel_url: string
+    footer_text: string
+  }
+  prayer_times: {
+    city: string
+    fajr: string
+    sunrise: string
+    dhuhr: string
+    asr: string
+    maghrib: string
+    isha: string
+    note: string
+  }
+  features: {
+    allow_guest_donations: boolean
+    allow_guest_event_registration: boolean
+    allow_guest_submissions: boolean
+    enable_user_registration: boolean
+    enable_otp_login: boolean
+    enable_password_login: boolean
+    active_payment_gateway: 'sandbox' | 'zarinpal' | 'zibal'
+    zarinpal_merchant_id: string
+    zibal_merchant_id: string
+    sms_provider: 'sandbox' | 'kavenegar' | 'smsir'
+    sms_api_key: string
+  }
+  navigation_links: NavLinkItem[]
+  home_sections: HomeSectionItem[]
+  custom_css: string
+}
+
+export interface CustomFieldSchema {
+  name: string
+  label: string
+  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea'
+  required: boolean
+  options: string[]
+  placeholder: string
+}
+
+export interface EventItem {
+  id: string
+  title: string
+  slug: string
+  summary: string
+  description: string
+  category: 'ceremony' | 'class' | 'volunteer' | 'conference' | 'camp'
+  location: string
+  start_at: string
+  end_at: string
+  capacity: number
+  registered_count: number
+  requires_auth: boolean
+  is_paid: boolean
+  price_toman: number
+  action_label: string
+  cover_image_url: string
+  custom_fields: CustomFieldSchema[]
+  status: 'published' | 'draft' | 'closed'
+  is_featured: boolean
+  created_at: string
+}
+
+export interface EventRegistrationItem {
+  id: string
+  tracking_code: string
+  event_id: string
+  event_title: string
+  actor_type: 'user' | 'guest'
+  full_name: string
+  mobile: string
+  note: string
+  answers: Record<string, unknown>
+  status: 'confirmed' | 'pending_payment' | 'cancelled' | 'checked_in'
+  created_at: string
+}
+
+export interface PostItem {
+  id: string
+  title: string
+  slug: string
+  summary: string
+  content: string
+  category: 'news' | 'announcement' | 'speech' | 'cultural' | 'eitaa'
+  cover_image_url: string
+  tags: string[]
+  eitaa_message_url: string
+  is_pinned: boolean
+  is_published: boolean
+  views_count: number
+  created_at: string
+}
+
+export interface CampaignItem {
+  id: string
+  title: string
+  slug: string
+  description: string
+  category: 'charity' | 'construction' | 'nazr' | 'cultural' | 'general'
+  cover_image_url: string
+  goal_amount_toman: number
+  collected_amount_toman: number
+  preset_amounts: number[]
+  allow_guest: boolean
+  is_active: boolean
+  is_featured: boolean
+}
+
+export interface PaymentItem {
+  id: string
+  tracking_code: string
+  ref_id: string | null
+  gateway: string
+  purpose: string
+  target_title: string
+  amount_toman: number
+  actor_type: 'user' | 'guest'
+  full_name: string
+  mobile: string
+  status: 'pending' | 'paid' | 'failed'
+  created_at: string
+}
+
+export interface MediaItem {
+  id: string
+  title: string
+  original_filename: string
+  url: string
+  media_type: 'image' | 'audio' | 'video' | 'document'
+  category: 'general' | 'speech' | 'gallery' | 'banner' | 'document'
+  description: string
+  size_bytes: number
+  is_public_gallery: boolean
+  created_at: string
+}
+
+export interface SubmissionItem {
+  id: string
+  tracking_code: string
+  type: string
+  subject: string
+  message: string
+  actor_type: 'user' | 'guest'
+  full_name: string
+  mobile: string
+  status: 'new' | 'in_progress' | 'resolved'
+  admin_note: string
+  created_at: string
+}
+
+export interface PublicUserItem {
+  id: string
+  full_name: string
+  mobile: string
+  email: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export interface ReportsOverview {
+  kpis: {
+    total_revenue_toman: number
+    total_donations_toman: number
+    total_event_revenue_toman: number
+    paid_transactions_count: number
+    pending_transactions_count: number
+    users_count: number
+    posts_count: number
+    events_count: number
+    confirmed_registrations_count: number
+    media_count: number
+    new_submissions_count: number
+  }
+  actor_breakdown: {
+    payments: { user: number; guest: number }
+    registrations: { user: number; guest: number }
+  }
+  daily_revenue: Array<{ date: string; amount_toman: number; count: number }>
+  campaigns: Array<{
+    id: string
+    title: string
+    goal_amount_toman: number
+    collected_amount_toman: number
+    progress_percent: number
+    is_active: boolean
+  }>
+  events: Array<{
+    id: string
+    title: string
+    registered_count: number
+    capacity: number
+    requires_auth: boolean
+    status: string
+  }>
+}
+
+export interface AuditLogItem {
+  id: string
+  admin_username: string
+  action: string
+  entity_type: string
+  entity_id: string
+  created_at: string
+}
