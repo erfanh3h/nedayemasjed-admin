@@ -75,6 +75,7 @@ const youthForm = reactive({
   title: '',
   category: 'معرفتی و قرآنی',
   description: '',
+  event_date: '',
   schedule: '',
   mentor_name: '',
   badge: 'نوجوانان',
@@ -93,6 +94,7 @@ const basijForm = reactive({
   title: '',
   category: 'حلقه صالحین',
   description: '',
+  event_date: '',
   schedule: '',
   coordinator_name: '',
   badge: 'بسیج',
@@ -117,6 +119,7 @@ const hubEventForm = reactive({
   location: 'شبستان اصلی مسجد',
   start_at: '',
   end_at: '',
+  registration_deadline: '',
   capacity: 60,
   requires_auth: false,
   action_label: 'ثبت‌نام در رویداد',
@@ -163,6 +166,7 @@ function resetYouth() {
     title: '',
     category: 'معرفتی و قرآنی',
     description: '',
+    event_date: '',
     schedule: '',
     mentor_name: '',
     badge: 'نوجوانان',
@@ -178,7 +182,7 @@ function resetYouth() {
 function editYouth(y: YouthProgramItem) {
   editingYouthId.value = y.id
   youthCoverFile.value = null
-  Object.assign(youthForm, y)
+  Object.assign(youthForm, { event_date: '', ...y })
   showYouthForm.value = true
 }
 
@@ -209,6 +213,7 @@ function resetBasij() {
     title: '',
     category: 'حلقه صالحین',
     description: '',
+    event_date: '',
     schedule: '',
     coordinator_name: '',
     badge: 'بسیج',
@@ -224,7 +229,7 @@ function resetBasij() {
 function editBasij(b: BasijProgramItem) {
   editingBasijId.value = b.id
   basijCoverFile.value = null
-  Object.assign(basijForm, b)
+  Object.assign(basijForm, { event_date: '', ...b })
   showBasijForm.value = true
 }
 
@@ -259,6 +264,7 @@ function openNewHubEvent(cat: 'youth' | 'basij') {
     location: 'شبستان اصلی مسجد',
     start_at: '',
     end_at: '',
+    registration_deadline: '',
     capacity: 60,
     requires_auth: false,
     action_label: 'ثبت‌نام در رویداد',
@@ -281,6 +287,7 @@ function editHubEvent(evt: EventItem) {
     location: evt.location,
     start_at: evt.start_at,
     end_at: evt.end_at || '',
+    registration_deadline: evt.registration_deadline || '',
     capacity: evt.capacity,
     requires_auth: evt.requires_auth,
     action_label: evt.action_label,
@@ -387,7 +394,8 @@ onMounted(loadAll)
       <form v-if="showYouthForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveYouth">
         <div class="field"><label>عنوان برنامه *</label><input v-model="youthForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="youthForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="youthForm.schedule" enable-time allow-manual-text allow-range placeholder="انتخاب تاریخ/بازه شمسی یا شرح برنامه..." /></div>
+        <div class="field"><label>تاریخ برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="youthForm.event_date" enable-time allow-range placeholder="انتخاب تاریخ یا بازه شمسی..." /></div>
+        <div class="field"><label>برنامه هفتگی / شرح زمان‌بندی</label><input v-model="youthForm.schedule" class="input" placeholder="مثلاً پنج‌شنبه‌ها بعد از نماز مغرب" /></div>
         <div class="field"><label>مربی / مسئول</label><input v-model="youthForm.mentor_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="youthForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="youthForm.linked_event_slug" class="input" dir="ltr" /></div>
@@ -415,7 +423,7 @@ onMounted(loadAll)
             <tr v-for="y in youthPrograms" :key="y.id">
               <td><strong>{{ y.title }}</strong></td>
               <td><span class="badge badge-neutral">{{ y.category }}</span></td>
-              <td>{{ y.schedule || '—' }}</td>
+              <td><div>{{ y.event_date || '—' }}</div><div v-if="y.schedule" class="muted text-sm">{{ y.schedule }}</div></td>
               <td>{{ y.mentor_name || '—' }}</td>
               <td>
                 <div style="display: flex; gap: 6px">
@@ -468,6 +476,7 @@ onMounted(loadAll)
         </div>
         <div class="field"><label>زمان شروع *</label><PersianDatePicker v-model="hubEventForm.start_at" enable-time allow-manual-text required /></div>
         <div class="field"><label>زمان پایان (اختیاری)</label><PersianDatePicker v-model="hubEventForm.end_at" enable-time allow-manual-text /></div>
+        <div class="field"><label>تاریخ / مهلت ثبت‌نام (تقویم شمسی)</label><PersianDatePicker v-model="hubEventForm.registration_deadline" enable-time placeholder="انتخاب آخرین مهلت ثبت‌نام..." /></div>
         <div class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="hubEventForm.capacity" type="number" min="0" class="input" /></div>
         <div class="field"><label>وضعیت</label>
           <select v-model="hubEventForm.status" class="select">
@@ -543,7 +552,8 @@ onMounted(loadAll)
       <form v-if="showBasijForm" class="form-grid" style="margin-bottom: 18px" @submit.prevent="saveBasij">
         <div class="field"><label>عنوان برنامه *</label><input v-model="basijForm.title" class="input" required /></div>
         <div class="field"><label>دسته‌بندی *</label><input v-model="basijForm.category" class="input" required /></div>
-        <div class="field"><label>زمان برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="basijForm.schedule" enable-time allow-manual-text allow-range placeholder="انتخاب تاریخ/بازه شمسی یا شرح برنامه..." /></div>
+        <div class="field"><label>تاریخ برگزاری (تقویم شمسی)</label><PersianDatePicker v-model="basijForm.event_date" enable-time allow-range placeholder="انتخاب تاریخ یا بازه شمسی..." /></div>
+        <div class="field"><label>برنامه هفتگی / شرح زمان‌بندی</label><input v-model="basijForm.schedule" class="input" placeholder="مثلاً دوشنبه‌ها ساعت ۱۸" /></div>
         <div class="field"><label>مسئول / سرگروه</label><input v-model="basijForm.coordinator_name" class="input" /></div>
         <div class="field"><label>برچسب کارت</label><input v-model="basijForm.badge" class="input" /></div>
         <div class="field"><label>اسلاگ رویداد مرتبط</label><input v-model="basijForm.linked_event_slug" class="input" dir="ltr" /></div>
@@ -571,7 +581,7 @@ onMounted(loadAll)
             <tr v-for="b in basijPrograms" :key="b.id">
               <td><strong>{{ b.title }}</strong></td>
               <td><span class="badge badge-neutral">{{ b.category }}</span></td>
-              <td>{{ b.schedule || '—' }}</td>
+              <td><div>{{ b.event_date || '—' }}</div><div v-if="b.schedule" class="muted text-sm">{{ b.schedule }}</div></td>
               <td>{{ b.coordinator_name || '—' }}</td>
               <td>
                 <div style="display: flex; gap: 6px">

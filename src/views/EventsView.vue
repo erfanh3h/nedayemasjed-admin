@@ -32,6 +32,7 @@ const form = reactive({
   location: 'شبستان اصلی مسجد',
   start_at: '',
   end_at: '',
+  registration_deadline: '',
   capacity: 100,
   requires_auth: false,
   is_paid: false,
@@ -102,6 +103,7 @@ function resetForm() {
   form.location = 'شبستان اصلی مسجد'
   form.start_at = ''
   form.end_at = ''
+  form.registration_deadline = ''
   form.capacity = 100
   form.requires_auth = false
   form.is_paid = false
@@ -145,6 +147,17 @@ function addCustomField() {
     required: false,
     options: [],
     placeholder: '',
+  })
+}
+
+function addDateCustomField() {
+  form.custom_fields.push({
+    name: `date_${form.custom_fields.length + 1}`,
+    label: 'تاریخ مورد نظر (شمسی)',
+    field_type: 'date',
+    required: true,
+    options: [],
+    placeholder: 'انتخاب تاریخ از تقویم شمسی...',
   })
 }
 
@@ -286,6 +299,14 @@ onMounted(loadEvents)
             placeholder="انتخاب تاریخ و ساعت پایان..."
           />
         </div>
+        <div class="field">
+          <label>تاریخ / مهلت ثبت‌نام (تقویم شمسی)</label>
+          <PersianDatePicker
+            v-model="form.registration_deadline"
+            enable-time
+            placeholder="انتخاب آخرین مهلت ثبت‌نام..."
+          />
+        </div>
         <div class="field"><label>مکان</label><input v-model="form.location" class="input" /></div>
         <div class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="form.capacity" type="number" min="0" class="input" /></div>
         <div class="field"><label>عنوان دکمه اقدام</label><input v-model="form.action_label" class="input" /></div>
@@ -328,9 +349,14 @@ onMounted(loadEvents)
               <strong>فیلدهای سفارشی فرم ثبت‌نام ({{ fmt(form.custom_fields.length) }})</strong>
               <div class="muted text-sm">اطلاعات تکمیلی که هنگام ثبت‌نام از شرکت‌کنندگان دریافت می‌شود</div>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" @click="addCustomField">
-              <Plus :size="14" /> افزودن فیلد
-            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <button type="button" class="btn btn-outline btn-sm" @click="addDateCustomField">
+                <Plus :size="14" /> افزودن فیلد تاریخ
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" @click="addCustomField">
+                <Plus :size="14" /> افزودن فیلد
+              </button>
+            </div>
           </div>
 
           <div v-for="(cf, idx) in form.custom_fields" :key="idx" class="cf-row">
