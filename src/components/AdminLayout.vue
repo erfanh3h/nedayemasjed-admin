@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
+  Banknote,
   Calendar,
   ChevronLeft,
   ExternalLink,
@@ -21,6 +22,7 @@ import {
   Wallet,
   X,
 } from 'lucide-vue-next'
+import QuickCashPaymentModal from './QuickCashPaymentModal.vue'
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
@@ -42,7 +44,7 @@ interface NavGroup {
 
 const navGroupsRaw: NavGroup[] = [
   {
-    title: 'نمای کلی',
+    title: 'نمای کلی و مالی',
     items: [
       { to: '/dashboard', label: 'داشبورد و گزارش‌ها', icon: LayoutDashboard, perms: ['dashboard.view'] },
       { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view'] },
@@ -84,6 +86,8 @@ const navGroups = computed(() =>
     .filter((group) => group.items.length > 0),
 )
 
+const canQuickCash = computed(() => adminStore.hasPermission('payments.view'))
+
 const currentNavLabel = computed(() => {
   for (const group of navGroupsRaw) {
     const found = group.items.find((item) => route.path.startsWith(item.to))
@@ -96,6 +100,11 @@ const adminInitial = computed(() => {
   const name = adminStore.admin?.full_name?.trim()
   return name ? name.slice(0, 1) : 'م'
 })
+
+function openQuickCashFromSidebar() {
+  mobileOpen.value = false
+  adminStore.openQuickCash()
+}
 
 function handleLogout() {
   adminStore.logout()
@@ -135,6 +144,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
           @click="mobileOpen = false"
         >
           <X :size="18" />
+        </button>
+      </div>
+
+      <!-- Fast Cash Payment CTA right at top of sidebar for frequent daily mosque workflow -->
+      <div v-if="canQuickCash" class="sidebar-quick-action">
+        <button type="button" class="quick-cash-side-btn" @click="openQuickCashFromSidebar">
+          <Banknote :size="17" />
+          <span>ثبت پرداخت نقدی</span>
         </button>
       </div>
 
@@ -187,6 +204,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
         <div class="topbar-left">
           <button
+            v-if="canQuickCash"
+            type="button"
+            class="topbar-cash-btn"
+            @click="adminStore.openQuickCash()"
+          >
+            <Banknote :size="16" />
+            <span>پرداخت نقدی</span>
+          </button>
+
+          <button
             type="button"
             class="icon-btn"
             :title="adminStore.theme === 'dark' ? 'تغییر به حالت روشن' : 'تغییر به حالت تیره'"
@@ -213,6 +240,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         </div>
       </main>
     </div>
+
+    <QuickCashPaymentModal v-if="canQuickCash" />
   </div>
 </template>
 
@@ -232,7 +261,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .sidebar {
-  width: 264px;
+  width: 266px;
   flex-shrink: 0;
   background: var(--bg-sidebar);
   border-left: 1px solid var(--border-subtle);
@@ -248,7 +277,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 4px 6px 16px;
+  padding: 4px 6px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -282,11 +311,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   text-overflow: ellipsis;
 }
 
+.sidebar-quick-action {
+  padding: 12px 2px 4px;
+}
+
+.quick-cash-side-btn {
+  width: 100%;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--primary) 85%, transparent);
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.quick-cash-side-btn:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+}
+
 .side-nav {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  margin-top: 16px;
+  gap: 16px;
+  margin-top: 12px;
   flex: 1;
   overflow-y: auto;
   padding-left: 2px;
@@ -382,15 +439,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .topbar-right,
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+}
+
+.topbar-cash-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--primary) 80%, transparent);
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.topbar-cash-btn:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
 }
 
 .breadcrumb {
@@ -531,6 +611,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   .topbar {
     padding: 0 12px;
     height: 56px;
+  }
+  .topbar-cash-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
   }
   .content-area {
     padding: 14px 12px 28px;

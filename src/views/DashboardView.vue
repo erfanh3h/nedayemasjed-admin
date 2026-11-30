@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ArrowUpLeft,
+  Banknote,
   CalendarCheck2,
+  Newspaper,
+  Plus,
+  ShieldCheck,
   CreditCard,
   Download,
   Inbox,
@@ -76,6 +80,10 @@ function downloadExcel() {
   AdminApi.downloadAuthenticatedFile('/api/admin/reports/payments.xlsx', 'nedayemasjed-payments.xlsx')
 }
 
+watch(() => adminStore.financeRefreshTick, () => {
+  loadData()
+})
+
 onMounted(loadData)
 </script>
 
@@ -94,14 +102,78 @@ onMounted(loadData)
         <button
           v-if="adminStore.hasPermission('reports.export')"
           type="button"
-          class="btn btn-accent"
+          class="btn btn-accent btn-sm"
           @click="downloadExcel"
         >
-          <Download :size="16" />
-          <span>خروجی اکسل پرداخت‌ها</span>
+          <Download :size="15" />
+          <span>خروجی اکسل</span>
         </button>
       </div>
     </div>
+
+    <!-- Fast Daily Operations Strip -->
+    <section class="quick-ops-strip" aria-label="عملیات پرتکرار">
+      <button
+        v-if="adminStore.hasPermission('payments.view')"
+        type="button"
+        class="quick-op-card quick-op-primary"
+        @click="adminStore.openQuickCash()"
+      >
+        <span class="quick-op-icon"><Banknote :size="18" /></span>
+        <span class="quick-op-text">
+          <strong>ثبت پرداخت نقدی</strong>
+          <small>دریافت حضوری نذورات و صندوق</small>
+        </span>
+      </button>
+
+      <RouterLink
+        v-if="adminStore.hasAnyPermission(['payments.view', 'campaigns.manage'])"
+        to="/finance"
+        class="quick-op-card"
+      >
+        <span class="quick-op-icon"><Wallet :size="18" /></span>
+        <span class="quick-op-text">
+          <strong>نذورات و بررسی فیش‌ها</strong>
+          <small>تایید کارت به کارت و پویش‌ها</small>
+        </span>
+      </RouterLink>
+
+      <RouterLink
+        v-if="adminStore.hasAnyPermission(['events.manage', 'registrations.manage'])"
+        to="/events"
+        class="quick-op-card"
+      >
+        <span class="quick-op-icon"><Plus :size="18" /></span>
+        <span class="quick-op-text">
+          <strong>رویدادها و ثبت‌نام‌ها</strong>
+          <small>ایجاد برنامه و مدیریت شرکت‌کنندگان</small>
+        </span>
+      </RouterLink>
+
+      <RouterLink
+        v-if="adminStore.hasPermission('posts.manage')"
+        to="/news"
+        class="quick-op-card"
+      >
+        <span class="quick-op-icon"><Newspaper :size="18" /></span>
+        <span class="quick-op-text">
+          <strong>اخبار و اطلاعیه‌ها</strong>
+          <small>انتشار گزارش و اطلاعیه جدید</small>
+        </span>
+      </RouterLink>
+
+      <RouterLink
+        v-if="adminStore.hasPermission('admins.manage')"
+        to="/system"
+        class="quick-op-card"
+      >
+        <span class="quick-op-icon"><ShieldCheck :size="18" /></span>
+        <span class="quick-op-text">
+          <strong>مدیران و سطوح دسترسی</strong>
+          <small>مدیریت نقش‌ها و مجوزهای پنل</small>
+        </span>
+      </RouterLink>
+    </section>
 
     <div v-if="loading" class="skeleton-stack">
       <div class="grid-kpis">
@@ -130,7 +202,7 @@ onMounted(loadData)
             <span class="kpi-icon kpi-icon-accent"><Wallet :size="17" /></span>
           </div>
           <div class="kpi-value tabular">{{ fmt(report.kpis.total_revenue_toman) }} <span class="kpi-unit">تومان</span></div>
-          <RouterLink to="/finance" class="kpi-link">
+          <RouterLink v-if="adminStore.hasAnyPermission(['campaigns.manage', 'payments.view'])" to="/finance" class="kpi-link">
             <span>مدیریت نذورات و فیش‌ها</span>
             <ArrowUpLeft :size="14" />
           </RouterLink>
@@ -151,7 +223,7 @@ onMounted(loadData)
             <span class="kpi-icon kpi-icon-info"><CalendarCheck2 :size="17" /></span>
           </div>
           <div class="kpi-value tabular">{{ fmt(report.kpis.confirmed_registrations_count) }}</div>
-          <RouterLink to="/events" class="kpi-link">
+          <RouterLink v-if="adminStore.hasAnyPermission(['events.manage', 'registrations.manage'])" to="/events" class="kpi-link">
             <span>مشاهده رویدادها</span>
             <ArrowUpLeft :size="14" />
           </RouterLink>
@@ -163,7 +235,7 @@ onMounted(loadData)
             <span class="kpi-icon kpi-icon-primary"><Users :size="17" /></span>
           </div>
           <div class="kpi-value tabular">{{ fmt(report.kpis.users_count) }}</div>
-          <RouterLink to="/users" class="kpi-link">
+          <RouterLink v-if="adminStore.hasPermission('users.manage')" to="/users" class="kpi-link">
             <span>فهرست اعضا</span>
             <ArrowUpLeft :size="14" />
           </RouterLink>
@@ -175,7 +247,7 @@ onMounted(loadData)
             <span class="kpi-icon kpi-icon-accent"><Inbox :size="17" /></span>
           </div>
           <div class="kpi-value tabular">{{ fmt(report.kpis.new_submissions_count) }}</div>
-          <RouterLink to="/community" class="kpi-link">
+          <RouterLink v-if="adminStore.hasPermission('submissions.manage')" to="/community" class="kpi-link">
             <span>پاسخگویی به پیام‌ها</span>
             <ArrowUpLeft :size="14" />
           </RouterLink>
@@ -253,10 +325,10 @@ onMounted(loadData)
               <h2 class="card-title">پیشرفت پویش‌های نذورات</h2>
               <p class="card-desc">درصد تحقق اهداف مالی پویش‌های فعال و غیرفعال</p>
             </div>
-            <RouterLink to="/finance" class="btn btn-outline btn-sm">مدیریت پویش‌ها</RouterLink>
+            <RouterLink v-if="adminStore.hasAnyPermission(['campaigns.manage', 'payments.view'])" to="/finance" class="btn btn-outline btn-sm">مدیریت پویش‌ها</RouterLink>
           </div>
 
-          <div v-if="!report.campaigns.length" class="empty-box" style="padding: 24px">
+          <div v-if="!(report.campaigns && report.campaigns.length)" class="empty-box" style="padding: 24px">
             <span class="muted">هنوز پویشی تعریف نشده است.</span>
           </div>
 
@@ -605,5 +677,73 @@ onMounted(loadData)
 .chart-date {
   font-size: 0.72rem;
   color: var(--text-tertiary);
+}
+
+.quick-ops-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.quick-op-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: right;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease, background-color 0.14s ease;
+}
+
+.quick-op-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.quick-op-primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 12%, var(--bg-surface)) 0%, var(--bg-surface) 100%);
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+
+.quick-op-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--bg-surface-2);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.quick-op-primary .quick-op-icon {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.quick-op-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-op-text strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.quick-op-text small {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

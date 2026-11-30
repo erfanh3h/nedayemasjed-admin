@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Banknote,
   BarChart3,
@@ -24,7 +25,20 @@ import type { CampaignCategoryItem, CampaignItem, PaymentItem, PublicTransparenc
 import { formatIsoMonthToJalali, formatIsoToJalaliFull } from '../utils/jalali'
 import { resolveCoverUpload } from '../utils/uploadHelper'
 
-const activeTab = ref<'payments' | 'campaigns' | 'transparency'>('payments')
+const route = useRoute()
+const canPayments = computed(() => adminStore.hasPermission('payments.view'))
+const canCampaigns = computed(() => adminStore.hasPermission('campaigns.manage'))
+const canReports = computed(() => adminStore.hasPermission('reports.view'))
+const activeTab = ref<'payments' | 'campaigns' | 'transparency'>(
+  canPayments.value ? 'payments' : canCampaigns.value ? 'campaigns' : 'transparency',
+)
+const CASH_PRESETS = [
+  { value: 50_000, label: '۵۰ هزار' },
+  { value: 100_000, label: '۱۰۰ هزار' },
+  { value: 200_000, label: '۲۰۰ هزار' },
+  { value: 500_000, label: '۵۰۰ هزار' },
+  { value: 1_000_000, label: '۱ میلیون' },
+]
 const campaigns = ref<CampaignItem[]>([])
 const payments = ref<PaymentItem[]>([])
 const categories = ref<CampaignCategoryItem[]>([])
@@ -121,15 +135,21 @@ async function loadAll() {
   loading.value = true
   try {
     const [cRes, pRes, sRes, trRes] = await Promise.all([
-      AdminApi.getCampaigns(),
-      AdminApi.getPayments({
-        status: statusFilter.value || undefined,
-        actor_type: actorFilter.value || undefined,
-        from_date: fromDate.value || undefined,
-        to_date: toDate.value || undefined,
-      }),
-      AdminApi.getSettings().catch(() => null),
-      adminStore.hasPermission('reports.view')
+      canCampaigns.value || canPayments.value
+        ? AdminApi.getCampaigns().catch(() => ({ items: [] as CampaignItem[] }))
+        : Promise.resolve({ items: [] as CampaignItem[] }),
+      canPayments.value
+        ? AdminApi.getPayments({
+            status: statusFilter.value || undefined,
+            actor_type: actorFilter.value || undefined,
+            from_date: fromDate.value || undefined,
+            to_date: toDate.value || undefined,
+          }).catch(() => ({ items: [] as PaymentItem[] }))
+        : Promise.resolve({ items: [] as PaymentItem[] }),
+      adminStore.hasPermission('settings.manage')
+        ? AdminApi.getSettings().catch(() => null)
+        : Promise.resolve(null),
+      canReports.value
         ? AdminApi.getTransparencyPreview({
             from_date: fromDate.value || undefined,
             to_date: toDate.value || undefined,
@@ -140,7 +160,8 @@ async function loadAll() {
     payments.value = pRes.items
     transparency.value = trRes
     if (campaigns.value.length && !cashForm.target_id) {
-      cashForm.target_id = campaigns.value[0].id
+      const openCampaign = campaigns.value.find((c) => !c.is_completed) || campaigns.value[0]
+      cashForm.target_id = openCampaign.id
     }
     if (sRes?.campaign_categories?.length) {
       categories.value = sRes.campaign_categories
@@ -256,7 +277,16 @@ function downloadExcel() {
   AdminApi.downloadAuthenticatedFile(`/api/admin/reports/payments.xlsx${suffix}`, 'nedayemasjed-payments.xlsx')
 }
 
-onMounted(loadAll)
+watch(() => adminStore.financeRefreshTick, () => {
+  loadAll()
+})
+
+onMounted(async () => {
+  await loadAll()
+  if (route.query.cash === '1' && canPayments.value) {
+    adminStore.openQuickCash()
+  }
+})
 </script>
 
 <template>
@@ -322,7 +352,20 @@ onMounted(loadAll)
         </div>
         <div class="field">
           <label>مبلغ دریافتی (تومان) *</label>
-          <input v-model.number="cashForm.amount_toman" type="number" min="1000" step="1000" class="input" required />
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
+            <button
+              v-for="p in CASH_PRESETS"
+              :key="p.value"
+              type="button"
+              class="btn btn-outline btn-sm"
+              :class="{ 'btn-primary': Number(cashForm.amount_toman) === p.value }"
+              style="padding: 4px 10px; font-size: 0.76rem"
+              @click="cashForm.amount_toman = p.value"
+            >
+              {{ p.label }}
+            </button>
+          </div>
+          <input v-model.number="cashForm.amount_toman" type="number" min="1000" step="1000" class="input tabular" dir="ltr" required />
         </div>
         <div class="field">
           <label>تاریخ دریافت (تقویم شمسی)</label>
@@ -406,12 +449,12 @@ onMounted(loadAll)
 
     <!-- Segmented Switch -->
     <div class="seg-tabs" role="tablist">
-      <button type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'payments' }" @click="activeTab = 'payments'">
+      <button v-if="canPayments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'payments' }" @click="activeTab = 'payments'">
         <Wallet :size="15" />
         <span>تراکنش‌ها و بررسی فیش‌ها</span>
         <span class="seg-count">({{ fmt(payments.length) }})</span>
       </button>
-      <button type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'campaigns' }" @click="activeTab = 'campaigns'">
+      <button v-if="canCampaigns || canPayments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'campaigns' }" @click="activeTab = 'campaigns'">
         <HeartHandshake :size="15" />
         <span>پویش‌های نذورات</span>
         <span class="seg-count">({{ fmt(campaigns.length) }})</span>
@@ -430,7 +473,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Payments Table -->
-    <div v-if="activeTab === 'payments'" class="card">
+    <div v-if="activeTab === 'payments' && canPayments" class="card">
       <div class="toolbar">
         <div class="search-box">
           <Search :size="15" class="search-icon" />

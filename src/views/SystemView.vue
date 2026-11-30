@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Archive, Download, HardDriveUpload, History, KeyRound, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
@@ -55,6 +55,60 @@ watch(
     }
   },
 )
+
+const groupedPermissions = computed(() => {
+  const map = new Map<string, PermissionMeta[]>()
+  for (const p of allPermissions.value) {
+    const group = p.group || 'سایر'
+    if (!map.has(group)) map.set(group, [])
+    map.get(group)!.push(p)
+  }
+  return Array.from(map.entries()).map(([group, items]) => ({ group, items }))
+})
+
+function toggleGroupPerms(target: string[], groupItems: PermissionMeta[]) {
+  const keys = groupItems.map((i) => i.key)
+  const allSelected = keys.every((k) => target.includes(k))
+  if (allSelected) {
+    for (const k of keys) {
+      const idx = target.indexOf(k)
+      if (idx !== -1) target.splice(idx, 1)
+    }
+  } else {
+    for (const k of keys) {
+      if (!target.includes(k)) target.push(k)
+    }
+  }
+}
+
+function applyRolePresetToEdit() {
+  const def = roles.value.find((x) => x.key === editForm.role)
+  if (!def) return
+  editForm.custom_permissions = def.permissions.includes('*')
+    ? allPermissions.value.map((p) => p.key)
+    : [...def.permissions]
+}
+
+const SIDEBAR_PREVIEW_RULES: Array<{ label: string; anyPerm: string[] }> = [
+  { label: 'داشبورد', anyPerm: ['dashboard.view'] },
+  { label: 'نذورات و پرداخت نقدی', anyPerm: ['payments.view', 'campaigns.manage'] },
+  { label: 'رویدادها', anyPerm: ['events.manage', 'registrations.manage'] },
+  { label: 'کانون نوجوانان', anyPerm: ['youth.manage', 'events.manage', 'registrations.manage'] },
+  { label: 'پایگاه بسیج', anyPerm: ['basij.manage', 'events.manage', 'registrations.manage'] },
+  { label: 'اخبار و اطلاعیه‌ها', anyPerm: ['posts.manage'] },
+  { label: 'رسانه', anyPerm: ['media.manage'] },
+  { label: 'کاربران', anyPerm: ['users.manage'] },
+  { label: 'مسئولین و معنوی', anyPerm: ['submissions.manage', 'posts.manage'] },
+  { label: 'پیام‌ها و پرسش‌ها', anyPerm: ['submissions.manage'] },
+  { label: 'تنظیمات سایت', anyPerm: ['settings.manage'] },
+]
+
+function previewSections(perms: string[], role: AdminRole): string[] {
+  if (role === 'superadmin' || perms.includes('*')) {
+    return SIDEBAR_PREVIEW_RULES.map((r) => r.label).concat(['مدیران و بکاپ'])
+  }
+  return SIDEBAR_PREVIEW_RULES.filter((r) => r.anyPerm.some((p) => perms.includes(p))).map((r) => r.label)
+}
 
 function permLabel(key: string) {
   if (key === '*') return 'همه دسترسی‌ها'
@@ -346,20 +400,52 @@ onMounted(loadSystem)
           <div class="field"><label>نام و نام خانوادگی</label><input v-model="editForm.full_name" class="input" required /></div>
           <div class="field">
             <label>نقش</label>
-            <select v-model="editForm.role" class="select">
+            <select
+              v-model="editForm.role"
+              class="select"
+              :disabled="editingAdmin.id === adminStore.admin?.id"
+              @change="!editForm.useCustomPerms && applyRolePresetToEdit()"
+            >
               <option v-for="r in roles" :key="r.key" :value="r.key">{{ r.label }}</option>
             </select>
           </div>
           <div class="field"><label>رمز عبور جدید (اختیاری)</label><input v-model="editForm.password" type="password" class="input" placeholder="خالی بگذارید اگر تغییر نمی‌کند" /></div>
           <div style="display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 0.86rem">
-            <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="editForm.is_active" type="checkbox" /> حساب فعال باشد</label>
-            <label v-if="editForm.role !== 'superadmin'" style="display: inline-flex; align-items: center; gap: 6px"><input v-model="editForm.useCustomPerms" type="checkbox" /> مجوزهای سفارشی به جای پیش‌فرض نقش</label>
-          </div>
-          <div v-if="editForm.useCustomPerms && editForm.role !== 'superadmin'" class="perm-box" style="grid-column: 1 / -1">
-            <label v-for="perm in allPermissions" :key="perm.key" class="perm-check">
-              <input v-model="editForm.custom_permissions" type="checkbox" :value="perm.key" />
-              <span>{{ perm.label }}</span>
+            <label style="display: inline-flex; align-items: center; gap: 6px">
+              <input v-model="editForm.is_active" type="checkbox" :disabled="editingAdmin.id === adminStore.admin?.id" />
+              حساب فعال باشد
             </label>
+            <label v-if="editForm.role !== 'superadmin'" style="display: inline-flex; align-items: center; gap: 6px">
+              <input v-model="editForm.useCustomPerms" type="checkbox" />
+              مجوزهای سفارشی به جای پیش‌فرض نقش ({{ editForm.custom_permissions.length }} مجوز فعال)
+            </label>
+          </div>
+          <div v-if="editForm.useCustomPerms && editForm.role !== 'superadmin'" class="perm-groups-wrap" style="grid-column: 1 / -1">
+            <div class="perm-preview-bar">
+              <span class="muted text-sm">بخش‌های قابل مشاهده در منو:</span>
+              <span v-for="sec in previewSections(editForm.custom_permissions, editForm.role)" :key="sec" class="badge badge-green">
+                {{ sec }}
+              </span>
+              <span v-if="!previewSections(editForm.custom_permissions, editForm.role).length" class="muted text-sm">فقط تغییر رمز عبور</span>
+            </div>
+            <div class="perm-groups-grid">
+              <div v-for="grp in groupedPermissions" :key="grp.group" class="perm-group-card">
+                <div class="perm-group-head">
+                  <strong>{{ grp.group }}</strong>
+                  <button
+                    type="button"
+                    class="perm-group-toggle"
+                    @click="toggleGroupPerms(editForm.custom_permissions, grp.items)"
+                  >
+                    {{ grp.items.every((i) => editForm.custom_permissions.includes(i.key)) ? 'لغو همه' : 'انتخاب همه' }}
+                  </button>
+                </div>
+                <label v-for="perm in grp.items" :key="perm.key" class="perm-check">
+                  <input v-model="editForm.custom_permissions" type="checkbox" :value="perm.key" />
+                  <span>{{ perm.label }}</span>
+                </label>
+              </div>
+            </div>
           </div>
           <div><button type="submit" class="btn btn-primary">ذخیره تغییرات مدیر</button></div>
         </form>
@@ -381,11 +467,31 @@ onMounted(loadSystem)
             <label v-if="newAdmin.role !== 'superadmin'" style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem">
               <input v-model="newAdmin.useCustomPerms" type="checkbox" /> سفارشی‌سازی دقیق مجوزها
             </label>
-            <div v-if="newAdmin.useCustomPerms && newAdmin.role !== 'superadmin'" class="perm-box">
-              <label v-for="perm in allPermissions" :key="perm.key" class="perm-check">
-                <input v-model="newAdmin.custom_permissions" type="checkbox" :value="perm.key" />
-                <span>{{ perm.label }}</span>
-              </label>
+            <div v-if="newAdmin.useCustomPerms && newAdmin.role !== 'superadmin'" class="perm-groups-wrap">
+              <div class="perm-preview-bar">
+                <span class="muted text-sm">منوی قابل مشاهده ({{ newAdmin.custom_permissions.length }} مجوز):</span>
+                <span v-for="sec in previewSections(newAdmin.custom_permissions, newAdmin.role)" :key="sec" class="badge badge-green">
+                  {{ sec }}
+                </span>
+              </div>
+              <div class="perm-groups-grid">
+                <div v-for="grp in groupedPermissions" :key="grp.group" class="perm-group-card">
+                  <div class="perm-group-head">
+                    <strong>{{ grp.group }}</strong>
+                    <button
+                      type="button"
+                      class="perm-group-toggle"
+                      @click="toggleGroupPerms(newAdmin.custom_permissions, grp.items)"
+                    >
+                      {{ grp.items.every((i) => newAdmin.custom_permissions.includes(i.key)) ? 'لغو همه' : 'انتخاب همه' }}
+                    </button>
+                  </div>
+                  <label v-for="perm in grp.items" :key="perm.key" class="perm-check">
+                    <input v-model="newAdmin.custom_permissions" type="checkbox" :value="perm.key" />
+                    <span>{{ perm.label }}</span>
+                  </label>
+                </div>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary">ایجاد مدیر جدید</button>
           </form>
@@ -402,7 +508,13 @@ onMounted(loadSystem)
                     <strong>{{ a.full_name }}</strong>
                     <div class="muted text-sm" dir="ltr">{{ a.username }}</div>
                   </td>
-                  <td><span class="badge badge-neutral">{{ adminStore.roleLabel(a.role) }}</span></td>
+                  <td>
+                    <span class="badge badge-neutral">{{ adminStore.roleLabel(a.role) }}</span>
+                    <div class="muted text-sm tabular" style="margin-top: 3px">
+                      {{ a.permissions?.includes('*') ? 'دسترسی کامل' : `${a.permissions?.length || 0} مجوز` }}
+                      <span v-if="Array.isArray(a.custom_permissions)"> · سفارشی</span>
+                    </div>
+                  </td>
                   <td>
                     <span class="badge" :class="a.is_active ? 'badge-green' : 'badge-red'">
                       {{ a.is_active ? 'فعال' : 'غیرفعال' }}
@@ -643,5 +755,62 @@ onMounted(loadSystem)
   gap: 7px;
   font-size: 0.82rem;
   font-weight: 500;
+}
+
+.perm-groups-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.perm-preview-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.perm-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.perm-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.perm-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+}
+
+.perm-group-toggle {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.perm-group-toggle:hover {
+  text-decoration: underline;
 }
 </style>

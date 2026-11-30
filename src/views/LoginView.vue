@@ -20,8 +20,9 @@ async function handleLogin() {
     const res = await AdminApi.login(username.value.trim(), password.value)
     AdminApi.setToken(res.access_token)
     adminStore.admin = res.admin
+    adminStore.authResolved = true
     adminStore.toast('ورود با موفقیت انجام شد.', 'success')
-    router.push('/dashboard')
+    router.push(adminStore.firstAccessibleRoute())
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'نام کاربری یا رمز عبور نادرست است'
     errorMsg.value = msg

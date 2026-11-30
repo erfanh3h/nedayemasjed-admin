@@ -2,19 +2,40 @@ import { reactive } from 'vue'
 import { AdminApi } from '../services/adminApi'
 import type { AdminUser } from '../types'
 
-interface ToastItem {
+export interface ToastItem {
   id: number
   message: string
   type: 'success' | 'error' | 'info'
 }
 
-const THEME_KEY = 'nedayemasjed_admin_theme'
+const THEME_KEY = 'ndy_admin_theme'
+const savedTheme = (localStorage.getItem(THEME_KEY) as 'light' | 'dark') || 'light'
+
+let pendingAuthPromise: Promise<void> | null = null
+
+const ROUTE_PERMISSION_ORDER: Array<{ path: string; anyPerm: string[] }> = [
+  { path: '/dashboard', anyPerm: ['dashboard.view'] },
+  { path: '/finance', anyPerm: ['payments.view', 'campaigns.manage'] },
+  { path: '/events', anyPerm: ['events.manage', 'registrations.manage'] },
+  { path: '/youth', anyPerm: ['youth.manage', 'events.manage', 'registrations.manage'] },
+  { path: '/basij', anyPerm: ['basij.manage', 'events.manage', 'registrations.manage'] },
+  { path: '/news', anyPerm: ['posts.manage'] },
+  { path: '/media', anyPerm: ['media.manage'] },
+  { path: '/users', anyPerm: ['users.manage'] },
+  { path: '/figures-youth', anyPerm: ['submissions.manage', 'posts.manage'] },
+  { path: '/community', anyPerm: ['submissions.manage'] },
+  { path: '/settings', anyPerm: ['settings.manage'] },
+  { path: '/system', anyPerm: [] },
+]
 
 export const adminStore = reactive({
   admin: null as AdminUser | null,
-  theme: (localStorage.getItem(THEME_KEY) as 'dark' | 'light' | null) || 'dark',
   checkingAuth: true,
+  authResolved: false,
+  theme: savedTheme as 'light' | 'dark',
   toasts: [] as ToastItem[],
+  quickCashOpen: false,
+  financeRefreshTick: 0,
 
   toast(message: string, type: 'success' | 'error' | 'info' = 'info') {
     const id = Date.now() + Math.random()
@@ -39,6 +60,31 @@ export const adminStore = reactive({
     return perms.some((p) => this.hasPermission(p))
   },
 
+  firstAccessibleRoute(): string {
+    for (const candidate of ROUTE_PERMISSION_ORDER) {
+      if (this.hasAnyPermission(candidate.anyPerm)) {
+        return candidate.path
+      }
+    }
+    return '/system'
+  },
+
+  openQuickCash() {
+    if (!this.hasPermission('payments.view')) {
+      this.toast('شما مجوز ثبت یا مشاهده پرداخت‌ها را ندارید.', 'error')
+      return
+    }
+    this.quickCashOpen = true
+  },
+
+  closeQuickCash() {
+    this.quickCashOpen = false
+  },
+
+  notifyFinanceUpdated() {
+    this.financeRefreshTick += 1
+  },
+
   roleLabel(role?: string): string {
     const map: Record<string, string> = {
       superadmin: 'مدیر کل',
@@ -58,13 +104,27 @@ export const adminStore = reactive({
     this.applyTheme()
   },
 
+  async ensureAuth(): Promise<void> {
+    if (this.authResolved && (this.admin || !AdminApi.getToken())) {
+      return
+    }
+    if (!pendingAuthPromise) {
+      pendingAuthPromise = this.checkAuth().finally(() => {
+        pendingAuthPromise = null
+      })
+    }
+    return pendingAuthPromise
+  },
+
   async checkAuth() {
     this.applyTheme()
     if (!AdminApi.getToken()) {
       this.admin = null
       this.checkingAuth = false
+      this.authResolved = true
       return
     }
+    this.checkingAuth = true
     try {
       const res = await AdminApi.me()
       this.admin = res.admin
@@ -73,11 +133,14 @@ export const adminStore = reactive({
       this.admin = null
     } finally {
       this.checkingAuth = false
+      this.authResolved = true
     }
   },
 
   logout() {
     AdminApi.setToken(null)
     this.admin = null
+    this.quickCashOpen = false
+    this.authResolved = true
   },
 })
