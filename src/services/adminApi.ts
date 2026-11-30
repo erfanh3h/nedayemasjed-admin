@@ -5,6 +5,7 @@ import type {
   BackupSnapshotItem,
   BasijProgramItem,
   CampaignItem,
+  CategoryItem,
   DevotionalTextItem,
   EventItem,
   EventRegistrationItem,
@@ -121,6 +122,19 @@ export class AdminApi {
     URL.revokeObjectURL(url)
   }
 
+
+  // Dynamic Categories (news, events, charity)
+  static getCategories(scope?: 'news' | 'events' | 'charity'): Promise<{ items?: CategoryItem[]; news?: CategoryItem[]; events?: CategoryItem[]; charity?: CategoryItem[] }> {
+    const suffix = scope ? `?scope=${encodeURIComponent(scope)}` : ''
+    return this.request(`/api/admin/categories${suffix}`)
+  }
+  static createCategory(body: { scope: 'news' | 'events' | 'charity'; label: string; key?: string }): Promise<CategoryItem> {
+    return this.request('/api/admin/categories', { method: 'POST', body: JSON.stringify(body) })
+  }
+  static deleteCategory(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/admin/categories/${id}`, { method: 'DELETE' })
+  }
+
   // Posts
   static getPosts(params: { q?: string; category?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PostItem[] }> {
     const qs = new URLSearchParams()
@@ -188,6 +202,16 @@ export class AdminApi {
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/admin/payments${suffix}`)
   }
+  static editCardPayment(
+    id: string,
+    body: { amount_toman?: number; status?: 'paid' | 'pending_review' | 'failed'; admin_note?: string; ref_id?: string },
+  ): Promise<PaymentItem> {
+    return this.request(`/api/admin/payments/${id}/card-edit`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    })
+  }
+
   static reviewCardPayment(id: string, decision: 'approve' | 'reject', admin_note = ''): Promise<PaymentItem> {
     return this.request(`/api/admin/payments/${id}/review`, {
       method: 'PATCH',

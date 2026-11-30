@@ -8,7 +8,9 @@ import {
   Clock,
   Download,
   Edit3,
+  FolderPlus,
   HeartHandshake,
+  Infinity as InfinityIcon,
   Plus,
   Search,
   ShieldCheck,
@@ -17,16 +19,19 @@ import {
   X,
 } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CategoryManagerModal from '../components/CategoryManagerModal.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { CampaignCategoryItem, CampaignItem, PaymentItem, PublicTransparencyReport } from '../types'
-import { formatIsoMonthToJalali, formatIsoToJalaliFull } from '../utils/jalali'
+import type { CampaignCategoryItem, CampaignItem, CategoryItem, PaymentItem, PublicTransparencyReport } from '../types'
+import { formatIsoMonthToJalali, formatIsoToJalaliDateTime } from '../utils/jalali'
 import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const route = useRoute()
-const canPayments = computed(() => adminStore.hasPermission('payments.view'))
+const canPayments = computed(() => adminStore.hasAnyPermission(['payments.view', 'payments.cash', 'payments.review']))
+const canCash = computed(() => adminStore.hasAnyPermission(['payments.cash', 'payments.view']))
+const canReviewCard = computed(() => adminStore.hasAnyPermission(['payments.review', 'payments.view']))
 const canCampaigns = computed(() => adminStore.hasPermission('campaigns.manage'))
 const canReports = computed(() => adminStore.hasPermission('reports.view'))
 const activeTab = ref<'payments' | 'campaigns' | 'transparency'>(
@@ -42,6 +47,17 @@ const CASH_PRESETS = [
 const campaigns = ref<CampaignItem[]>([])
 const payments = ref<PaymentItem[]>([])
 const categories = ref<CampaignCategoryItem[]>([])
+const charityCategories = ref<CategoryItem[]>([])
+const showCategoryModal = ref(false)
+
+const editingCardPayment = ref<PaymentItem | null>(null)
+const cardEditSaving = ref(false)
+const cardEditForm = reactive({
+  amount_toman: 0,
+  status: 'paid' as 'paid' | 'pending_review' | 'failed',
+  ref_id: '',
+  admin_note: '',
+})
 const transparency = ref<PublicTransparencyReport | null>(null)
 const loading = ref(true)
 
@@ -74,6 +90,7 @@ const form = reactive({
   category: 'کمک مومنانه و خیریه',
   cover_image_url: '',
   goal_amount_toman: 10000000,
+  is_unlimited: false,
   allow_guest: true,
   is_active: true,
   is_featured: true,
@@ -134,7 +151,7 @@ function methodLabel(m?: string) {
 async function loadAll() {
   loading.value = true
   try {
-    const [cRes, pRes, sRes, trRes] = await Promise.all([
+    const [cRes, pRes, sRes, trRes, catRes] = await Promise.all([
       canCampaigns.value || canPayments.value
         ? AdminApi.getCampaigns().catch(() => ({ items: [] as CampaignItem[] }))
         : Promise.resolve({ items: [] as CampaignItem[] }),
@@ -155,7 +172,9 @@ async function loadAll() {
             to_date: toDate.value || undefined,
           }).catch(() => null)
         : Promise.resolve(null),
+      AdminApi.getCategories('charity').catch(() => ({ items: [] as CategoryItem[] })),
     ])
+    charityCategories.value = catRes.items || []
     campaigns.value = cRes.items
     payments.value = pRes.items
     transparency.value = trRes
@@ -181,6 +200,7 @@ function resetCampaignForm() {
   form.description = ''
   form.cover_image_url = ''
   form.goal_amount_toman = 10000000
+  form.is_unlimited = false
   form.allow_guest = true
   form.is_active = true
   form.is_featured = true
@@ -194,7 +214,8 @@ function editCampaign(c: CampaignItem) {
   form.description = c.description
   form.category = c.category
   form.cover_image_url = c.cover_image_url || ''
-  form.goal_amount_toman = c.goal_amount_toman
+  form.is_unlimited = Boolean(c.is_unlimited) || !c.goal_amount_toman || c.goal_amount_toman <= 0
+  form.goal_amount_toman = form.is_unlimited ? 0 : c.goal_amount_toman
   form.allow_guest = c.allow_guest
   form.is_active = c.is_active
   form.is_featured = c.is_featured
@@ -207,7 +228,7 @@ async function saveCampaign() {
   savingCampaign.value = true
   try {
     const coverUrl = await resolveCoverUpload(form.cover_image_url, campaignCoverFile.value, 'campaigns', form.title)
-    const payload = { ...form, cover_image_url: coverUrl }
+    const payload = { ...form, goal_amount_toman: form.is_unlimited ? 0 : Math.max(0, Number(form.goal_amount_toman || 0)), cover_image_url: coverUrl }
     if (editingCampaignId.value) {
       await AdminApi.updateCampaign(editingCampaignId.value, payload)
       adminStore.toast('پویش ویرایش شد.', 'success')
@@ -229,6 +250,61 @@ async function deleteCampaign(id: string) {
   await AdminApi.deleteCampaign(id)
   adminStore.toast('پویش حذف شد.', 'info')
   await loadAll()
+}
+
+
+function isCardTransfer(p: PaymentItem): boolean {
+  return p.payment_method === 'card_transfer' || p.gateway === 'card_transfer'
+}
+
+function openCardEditModal(p: PaymentItem) {
+  if (!isCardTransfer(p) || !canReviewCard.value) return
+  editingCardPayment.value = p
+  cardEditForm.amount_toman = p.amount_toman
+  cardEditForm.status = p.status === 'failed' ? 'failed' : p.status === 'pending_review' ? 'pending_review' : 'paid'
+  cardEditForm.ref_id = p.ref_id || ''
+  cardEditForm.admin_note = p.admin_note || ''
+}
+
+const cardEditDelta = computed(() => {
+  if (!editingCardPayment.value) return 0
+  return Number(cardEditForm.amount_toman || 0) - Number(editingCardPayment.value.amount_toman || 0)
+})
+
+async function submitCardEdit(overrideStatus?: 'paid' | 'pending_review' | 'failed') {
+  if (!editingCardPayment.value || cardEditSaving.value) return
+  const targetStatus = overrideStatus || cardEditForm.status
+  const amt = Math.floor(Number(cardEditForm.amount_toman || 0))
+  if (amt < 1000) {
+    adminStore.toast('مبلغ تراکنش باید حداقل ۱٬۰۰۰ تومان باشد.', 'error')
+    return
+  }
+  cardEditSaving.value = true
+  try {
+    await AdminApi.editCardPayment(editingCardPayment.value.id, {
+      amount_toman: amt,
+      status: targetStatus,
+      ref_id: cardEditForm.ref_id.trim(),
+      admin_note: cardEditForm.admin_note.trim(),
+    })
+    const msg =
+      targetStatus === 'failed'
+        ? 'تراکنش کارت به کارت رد شد و مبلغ پویش به‌روزرسانی گردید.'
+        : 'تغییرات تراکنش کارت به کارت ثبت و مبلغ پویش به‌روزرسانی شد.'
+    adminStore.toast(msg, targetStatus === 'failed' ? 'info' : 'success')
+    editingCardPayment.value = null
+    await loadAll()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ویرایش تراکنش کارت به کارت', 'error')
+  } finally {
+    cardEditSaving.value = false
+  }
+}
+
+async function onCharityCategoryChanged(created?: CategoryItem) {
+  const res = await AdminApi.getCategories('charity').catch(() => ({ items: [] as CategoryItem[] }))
+  charityCategories.value = res.items || []
+  if (created) form.category = created.label
 }
 
 async function reviewPayment(id: string, decision: 'approve' | 'reject') {
@@ -297,6 +373,10 @@ onMounted(async () => {
         <p class="page-subtitle">بررسی فیش‌های کارت به کارت، ثبت دریافت نقدی در مسجد، پویش‌ها و پیش‌نمایش آمار شفافیت عمومی</p>
       </div>
       <div class="page-actions">
+        <button v-if="canCampaigns" type="button" class="btn btn-outline" @click="showCategoryModal = true">
+          <FolderPlus :size="15" />
+          <span>دسته‌بندی جدید</span>
+        </button>
         <button v-if="adminStore.hasPermission('reports.export')" type="button" class="btn btn-outline btn-sm" @click="downloadExcel">
           <Download :size="15" /> خروجی اکسل
         </button>
@@ -338,7 +418,7 @@ onMounted(async () => {
     </div>
 
     <!-- Cash Registration Form -->
-    <div v-if="showCashForm" class="card form-panel">
+    <div v-if="showCashForm && canCash" class="card form-panel">
       <div class="card-header">
         <h2 class="card-title"><Banknote :size="17" /> ثبت دریافت وجه نقدی حضوری (صندوق / نذورات در مسجد)</h2>
         <button type="button" class="btn btn-ghost btn-sm" @click="showCashForm = false">بستن</button>
@@ -410,15 +490,36 @@ onMounted(async () => {
       <form class="form-grid" @submit.prevent="saveCampaign">
         <div class="field"><label>عنوان پویش *</label><input v-model="form.title" class="input" required /></div>
         <div class="field">
-          <label>دسته‌بندی فارسی</label>
-          <select v-if="categories.length" v-model="form.category" class="select">
-            <option v-for="c in categories" :key="c.id" :value="c.label">{{ c.label }}</option>
-          </select>
-          <input v-else v-model="form.category" class="input" required />
+          <label>دسته‌بندی پویش</label>
+          <div style="display: flex; gap: 8px; align-items: center">
+            <select v-if="charityCategories.length" v-model="form.category" class="select" style="flex: 1">
+              <option v-for="c in charityCategories" :key="c.id" :value="c.label">{{ c.label }}</option>
+            </select>
+            <input v-else v-model="form.category" class="input" style="flex: 1" required />
+            <button type="button" class="btn btn-outline btn-sm" title="ایجاد دسته‌بندی جدید" @click="showCategoryModal = true">
+              <Plus :size="14" /> جدید
+            </button>
+          </div>
         </div>
         <div class="field">
-          <label>هدف مالی (تومان)</label>
-          <input v-model.number="form.goal_amount_toman" type="number" min="0" class="input" />
+          <label>سقف / هدف مالی (تومان)</label>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer">
+              <input v-model="form.is_unlimited" type="checkbox" />
+              <strong>بدون سقف مبلغ (نذور و هدایای نامحدود)</strong>
+            </label>
+            <input
+              v-if="!form.is_unlimited"
+              v-model.number="form.goal_amount_toman"
+              type="number"
+              min="1000"
+              class="input"
+              placeholder="مبلغ هدف به تومان..."
+            />
+            <div v-else class="badge badge-green" style="width: fit-content">
+              <InfinityIcon :size="14" /> بدون سقف — کاربران می‌توانند بدون محدودیت مبلغ مشارکت کنند
+            </div>
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <CoverImageUploader
@@ -526,10 +627,15 @@ onMounted(async () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in filteredPayments" :key="p.id">
+            <tr
+              v-for="p in filteredPayments"
+              :key="p.id"
+              :class="{ 'clickable-card-row': isCardTransfer(p) && canReviewCard }"
+              @click="isCardTransfer(p) && canReviewCard ? openCardEditModal(p) : undefined"
+            >
               <td>
                 <code>{{ p.tracking_code }}</code>
-                <div class="muted text-sm tabular" style="margin-top: 3px">{{ formatIsoToJalaliFull(p.created_at) }}</div>
+                <div class="muted text-sm tabular" style="margin-top: 3px">{{ formatIsoToJalaliDateTime(p.created_at) }}</div>
               </td>
               <td>
                 <strong>{{ p.full_name }}</strong>
@@ -540,7 +646,12 @@ onMounted(async () => {
                 <div class="muted text-sm" style="margin-top: 3px">{{ methodLabel(p.payment_method) }}</div>
               </td>
               <td>{{ p.target_title }}</td>
-              <td class="tabular"><strong>{{ fmt(p.amount_toman) }}</strong> تومان</td>
+              <td class="tabular">
+                <strong>{{ fmt(p.amount_toman) }}</strong> تومان
+                <div v-if="p.original_amount_toman && p.original_amount_toman !== p.amount_toman" class="muted text-sm" style="text-decoration: line-through">
+                  مبلغ اولیه: {{ fmt(p.original_amount_toman) }}
+                </div>
+              </td>
               <td>
                 <template v-if="p.receipt_image_url">
                   <a :href="p.receipt_image_url" target="_blank" style="color: var(--primary); font-weight: 600">
@@ -561,12 +672,34 @@ onMounted(async () => {
                   {{ statusLabel(p.status) }}
                 </span>
               </td>
-              <td>
-                <div v-if="p.status === 'pending_review'" style="display: flex; gap: 6px">
-                  <button type="button" class="btn btn-primary btn-sm btn-icon" title="تایید فیش" aria-label="تایید فیش" @click="reviewPayment(p.id, 'approve')">
+              <td @click.stop>
+                <div v-if="isCardTransfer(p) && canReviewCard" style="display: flex; gap: 6px; flex-wrap: wrap">
+                  <button
+                    v-if="p.status === 'pending_review'"
+                    type="button"
+                    class="btn btn-primary btn-sm btn-icon"
+                    title="تایید سریع فیش"
+                    aria-label="تایید سریع فیش"
+                    @click="reviewPayment(p.id, 'approve')"
+                  >
                     <Check :size="14" />
                   </button>
-                  <button type="button" class="btn btn-danger btn-sm btn-icon" title="رد فیش" aria-label="رد فیش" @click="reviewPayment(p.id, 'reject')">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    title="ویرایش مبلغ یا وضعیت فیش کارت به کارت"
+                    @click="openCardEditModal(p)"
+                  >
+                    <Edit3 :size="13" /> ویرایش / بررسی
+                  </button>
+                  <button
+                    v-if="p.status !== 'failed'"
+                    type="button"
+                    class="btn btn-danger btn-sm btn-icon"
+                    title="رد تراکنش و کسر از پویش"
+                    aria-label="رد تراکنش"
+                    @click="reviewPayment(p.id, 'reject')"
+                  >
                     <X :size="14" />
                   </button>
                 </div>
@@ -601,7 +734,10 @@ onMounted(async () => {
               <td><strong>{{ c.title }}</strong></td>
               <td><span class="badge badge-neutral">{{ c.category }}</span></td>
               <td class="tabular"><strong>{{ fmt(c.collected_amount_toman) }}</strong> تومان</td>
-              <td class="tabular">{{ fmt(c.goal_amount_toman) }} تومان</td>
+              <td class="tabular">
+                <span v-if="c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0" class="badge badge-green">بدون سقف (نامحدود)</span>
+                <template v-else>{{ fmt(c.goal_amount_toman) }} تومان</template>
+              </td>
               <td>
                 <span class="badge" :class="c.allow_guest ? 'badge-green' : ''">
                   {{ c.allow_guest ? 'مهمان و عضو' : 'فقط اعضا' }}
@@ -695,6 +831,91 @@ onMounted(async () => {
         </div>
       </template>
     </div>
+
+    <Teleport to="body">
+      <div v-if="editingCardPayment" class="card-edit-overlay" @click.self="editingCardPayment = null">
+        <div class="card-edit-modal card" role="dialog" aria-modal="true" aria-label="بررسی و ویرایش تراکنش کارت به کارت">
+          <div class="card-header" style="margin-bottom: 12px">
+            <div>
+              <h3 class="card-title" style="margin: 0">مدیریت تراکنش کارت به کارت</h3>
+              <div class="muted text-sm tabular" style="margin-top: 3px">
+                کد پیگیری: <strong dir="ltr">{{ editingCardPayment.tracking_code }}</strong> · {{ editingCardPayment.target_title }}
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="بستن" @click="editingCardPayment = null">
+              <X :size="16" />
+            </button>
+          </div>
+
+          <div class="card-edit-meta">
+            <div><span class="muted text-sm">پرداخت‌کننده:</span> <strong>{{ editingCardPayment.full_name }}</strong></div>
+            <div><span class="muted text-sm">موبایل:</span> <strong dir="ltr">{{ editingCardPayment.mobile }}</strong></div>
+            <div><span class="muted text-sm">وضعیت فعلی:</span> <span class="badge badge-neutral">{{ statusLabel(editingCardPayment.status) }}</span></div>
+            <div v-if="editingCardPayment.receipt_image_url">
+              <a :href="editingCardPayment.receipt_image_url" target="_blank" rel="noopener" style="color: var(--primary); font-weight: 700">
+                مشاهده تصویر فیش بانکی ↗
+              </a>
+            </div>
+          </div>
+
+          <form class="card-edit-form" @submit.prevent="submitCardEdit()">
+            <div class="field">
+              <label>مبلغ تاییدشده / اصلاح‌شده (تومان) *</label>
+              <input v-model.number="cardEditForm.amount_toman" type="number" min="1000" step="1000" class="input" required />
+              <div v-if="cardEditDelta !== 0" class="text-sm" :style="{ color: cardEditDelta < 0 ? '#b45309' : 'var(--primary)', fontWeight: 700 }">
+                {{ cardEditDelta < 0 ? `کاهش ${fmt(Math.abs(cardEditDelta))} تومان از جمع پویش` : `افزایش ${fmt(cardEditDelta)} تومان به جمع پویش` }}
+              </div>
+            </div>
+
+            <div class="field">
+              <label>وضعیت تراکنش</label>
+              <select v-model="cardEditForm.status" class="select">
+                <option value="paid">تاییدشده / موفق (محاسبه در جمع پویش)</option>
+                <option value="pending_review">در صف بررسی فیش</option>
+                <option value="failed">ردشده / ناموفق (کسر کامل از پویش)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>شماره پیگیری / مرجع بانکی</label>
+              <input v-model="cardEditForm.ref_id" class="input" dir="ltr" placeholder="شماره ارجاع فیش..." />
+            </div>
+
+            <div class="field">
+              <label>توضیحات / علت ویرایش یا رد (داخلی)</label>
+              <textarea v-model="cardEditForm.admin_note" class="textarea" rows="2" placeholder="مثلاً: مبلغ واقعی فیش ۳۰۰ هزار تومان بود یا فیش نامعتبر است..." />
+            </div>
+
+            <div class="card-edit-actions">
+              <button type="submit" class="btn btn-primary" :disabled="cardEditSaving">
+                <Check :size="15" />
+                <span>{{ cardEditSaving ? 'در حال ذخیره...' : 'ذخیره تغییرات و به‌روزرسانی پویش' }}</span>
+              </button>
+              <button
+                v-if="editingCardPayment.status !== 'failed'"
+                type="button"
+                class="btn btn-danger"
+                :disabled="cardEditSaving"
+                @click="submitCardEdit('failed')"
+              >
+                <X :size="15" />
+                <span>رد کامل تراکنش</span>
+              </button>
+              <button type="button" class="btn btn-outline" :disabled="cardEditSaving" @click="editingCardPayment = null">
+                انصراف
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <CategoryManagerModal
+      v-model:open="showCategoryModal"
+      scope="charity"
+      :categories="charityCategories"
+      @changed="onCharityCategoryChanged"
+    />
   </AdminLayout>
 </template>
 
@@ -826,4 +1047,19 @@ onMounted(async () => {
     grid-template-columns: 1fr;
   }
 }
+
+.clickable-card-row { cursor: pointer; transition: background-color 0.14s ease; }
+.clickable-card-row:hover td { background: var(--bg-surface-2); }
+.card-edit-overlay {
+  position: fixed; inset: 0; z-index: 95; background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px); display: grid; place-items: center; padding: 16px;
+}
+.card-edit-modal { width: min(560px, 100%); max-height: 88vh; overflow-y: auto; padding: 20px; }
+.card-edit-meta {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 14px; padding: 12px 14px; border-radius: 10px;
+  background: var(--bg-surface-2); border: 1px solid var(--border); margin-bottom: 14px;
+}
+.card-edit-form { display: flex; flex-direction: column; gap: 12px; }
+.card-edit-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
 </style>

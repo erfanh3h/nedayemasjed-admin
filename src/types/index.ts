@@ -6,6 +6,10 @@ export type AdminRole =
   | 'moderator'
   | 'basij_manager'
   | 'youth_manager'
+  | 'cashier'
+  | 'news_editor'
+  | 'events_coordinator'
+  | 'auditor'
 
 export interface AdminUser {
   id: string
@@ -157,17 +161,7 @@ export interface CustomFieldSchema {
   placeholder: string
 }
 
-export type EventCategory =
-  | 'ceremony'
-  | 'class'
-  | 'volunteer'
-  | 'conference'
-  | 'camp'
-  | 'youth'
-  | 'basij'
-  | 'quran'
-  | 'charity'
-  | 'sports'
+export type EventCategory = string
 
 export interface EventItem {
   id: string
@@ -180,6 +174,7 @@ export interface EventItem {
   start_at: string
   end_at: string
   registration_deadline?: string
+  is_registration_expired?: boolean
   capacity: number
   registered_count: number
   requires_auth: boolean
@@ -219,17 +214,7 @@ export interface PostAttachment {
   caption?: string
 }
 
-export type PostCategory =
-  | 'news'
-  | 'announcement'
-  | 'speech'
-  | 'cultural'
-  | 'eitaa'
-  | 'quran'
-  | 'youth'
-  | 'basij'
-  | 'charity'
-  | 'report'
+export type PostCategory = string
 
 export interface PostItem {
   id: string
@@ -257,6 +242,7 @@ export interface CampaignItem {
   category: string
   cover_image_url: string
   goal_amount_toman: number
+  is_unlimited?: boolean
   collected_amount_toman: number
   reserved_amount_toman?: number
   remaining_amount_toman?: number | null
@@ -277,6 +263,8 @@ export interface PaymentItem {
   purpose: string
   target_title: string
   amount_toman: number
+  original_amount_toman?: number
+  edited_by_admin?: string
   actor_type: 'user' | 'guest'
   full_name: string
   mobile: string
@@ -455,6 +443,7 @@ export interface ReportsOverview {
     id: string
     title: string
     goal_amount_toman: number
+  is_unlimited?: boolean
     collected_amount_toman: number
     progress_percent: number
     is_active: boolean
@@ -519,6 +508,8 @@ export interface PublicTransparencyReport {
     method: 'gateway' | 'card_transfer' | 'cash'
     label: string
     amount_toman: number
+  original_amount_toman?: number
+  edited_by_admin?: string
     count: number
     share_percent: number
   }>
@@ -526,6 +517,8 @@ export interface PublicTransparencyReport {
     purpose: 'donation' | 'event'
     label: string
     amount_toman: number
+  original_amount_toman?: number
+  edited_by_admin?: string
     count: number
     share_percent: number
   }>
@@ -542,6 +535,7 @@ export interface PublicTransparencyReport {
     title: string
     category: string
     goal_amount_toman: number
+  is_unlimited?: boolean
     collected_amount_toman: number
     progress_percent: number
     contributions_count: number
@@ -549,4 +543,13 @@ export interface PublicTransparencyReport {
   }>
   privacy_policy: string
   updated_at: string
+}
+
+export interface CategoryItem {
+  id: string
+  scope: 'news' | 'events' | 'charity'
+  key: string
+  label: string
+  is_builtin?: boolean
+  order?: number
 }

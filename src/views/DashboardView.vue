@@ -114,7 +114,7 @@ onMounted(loadData)
     <!-- Fast Daily Operations Strip -->
     <section class="quick-ops-strip" aria-label="عملیات پرتکرار">
       <button
-        v-if="adminStore.hasPermission('payments.view')"
+        v-if="adminStore.hasAnyPermission(['payments.cash', 'payments.view'])"
         type="button"
         class="quick-op-card quick-op-primary"
         @click="adminStore.openQuickCash()"

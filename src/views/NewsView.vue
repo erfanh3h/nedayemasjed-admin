@@ -7,7 +7,7 @@ import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { PostAttachment, PostItem } from '../types'
+import type { CategoryItem, PostAttachment, PostItem } from '../types'
 import { formatFileSize, resolveCoverUpload } from '../utils/uploadHelper'
 
 const posts = ref<PostItem[]>([])
@@ -37,21 +37,43 @@ const form = reactive({
   show_in_header: false,
 })
 
-const categoryLabels: Record<string, string> = {
-  news: 'اخبار',
-  announcement: 'اطلاعیه',
-  cultural: 'فرهنگی',
-  speech: 'سخنرانی',
-  eitaa: 'بازنشر ایتا',
-  quran: 'قرآنی و معارف',
-  youth: 'نوجوانان',
-  basij: 'بسیج',
-  charity: 'خیریه و مواسات',
-  report: 'گزارش تصویری',
+const newsCategories = ref<CategoryItem[]>([])
+const showCategoryModal = ref(false)
+const categoryLabels = computed<Record<string, string>>(() => {
+  const base: Record<string, string> = {
+    news: 'اخبار',
+    announcement: 'اطلاعیه',
+    cultural: 'فرهنگی',
+    speech: 'سخنرانی',
+    eitaa: 'بازنشر ایتا',
+    quran: 'قرآنی و معارف',
+    youth: 'نوجوانان',
+    basij: 'بسیج',
+    charity: 'خیریه و مواسات',
+    report: 'گزارش تصویری',
+  }
+  for (const c of newsCategories.value) {
+    base[c.key] = c.label
+  }
+  return base
+})
+
+async function loadNewsCategories() {
+  try {
+    const res = await AdminApi.getCategories('news')
+    newsCategories.value = res.items || []
+  } catch {
+    // keep built-in fallback
+  }
+}
+
+async function onNewsCategoryChanged(created?: CategoryItem) {
+  await loadNewsCategories()
+  if (created) form.category = created.key
 }
 
 function catLabel(cat: string) {
-  return categoryLabels[cat] || cat
+  return categoryLabels.value[cat] || cat
 }
 
 function fmt(n: number) {
@@ -197,7 +219,7 @@ async function removePost(id: string) {
   await loadPosts()
 }
 
-onMounted(loadPosts)
+onMounted(() => { loadPosts(); loadNewsCategories() })
 </script>
 
 <template>
@@ -208,6 +230,10 @@ onMounted(loadPosts)
         <p class="page-subtitle">انتشار پست‌های چندرسانه‌ای مشابه کانال ایتا و تلگرام همراه با چند فایل از هر نوع</p>
       </div>
       <div class="page-actions">
+        <button type="button" class="btn btn-outline" @click="showCategoryModal = true">
+          <FolderPlus :size="15" />
+          <span>دسته‌بندی جدید</span>
+        </button>
         <button
           type="button"
           class="btn"
@@ -234,9 +260,14 @@ onMounted(loadPosts)
         </div>
         <div class="field">
           <label>دسته‌بندی</label>
-          <select v-model="form.category" class="select">
-            <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
-          </select>
+          <div style="display: flex; gap: 8px; align-items: center">
+            <select v-model="form.category" class="select" style="flex: 1">
+              <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" title="ایجاد دسته‌بندی جدید" @click="showCategoryModal = true">
+              <Plus :size="14" /> جدید
+            </button>
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <CoverImageUploader
@@ -387,6 +418,12 @@ onMounted(loadPosts)
         </table>
       </div>
     </div>
+    <CategoryManagerModal
+      v-model:open="showCategoryModal"
+      scope="news"
+      :categories="newsCategories"
+      @changed="onNewsCategoryChanged"
+    />
   </AdminLayout>
 </template>
 

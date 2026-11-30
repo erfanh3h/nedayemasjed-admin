@@ -47,24 +47,24 @@ const navGroupsRaw: NavGroup[] = [
     title: 'نمای کلی و مالی',
     items: [
       { to: '/dashboard', label: 'داشبورد و گزارش‌ها', icon: LayoutDashboard, perms: ['dashboard.view'] },
-      { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view'] },
+      { to: '/finance', label: 'نذورات و پرداخت‌ها', icon: Wallet, perms: ['campaigns.manage', 'payments.view', 'payments.cash', 'payments.review', 'reports.view'] },
     ],
   },
   {
     title: 'محتوا و رویدادها',
     items: [
       { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar, perms: ['events.manage', 'registrations.manage'] },
+      { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
       { to: '/youth', label: 'کانون نوجوانان', icon: Sparkles, perms: ['youth.manage', 'events.manage', 'registrations.manage'] },
       { to: '/basij', label: 'پایگاه بسیج', icon: Shield, perms: ['basij.manage', 'events.manage', 'registrations.manage'] },
-      { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
       { to: '/media', label: 'رسانه', icon: Image, perms: ['media.manage'] },
     ],
   },
   {
     title: 'جامعه و تشکل‌ها',
     items: [
-      { to: '/users', label: 'کاربران ثبت‌نام‌شده', icon: Users, perms: ['users.manage'] },
-      { to: '/figures-youth', label: 'مسئولین و محتوای معنوی', icon: Sparkles, perms: ['submissions.manage', 'posts.manage'] },
+      { to: '/users', label: 'کاربران ثبت‌نام‌شده', icon: Users, perms: ['users.manage', 'messages.send'] },
+      { to: '/figures-youth', label: 'مسئولین و محتوای معنوی', icon: Sparkles, perms: ['figures.manage', 'submissions.manage', 'posts.manage'] },
       { to: '/community', label: 'پیام‌ها و پرسش و پاسخ', icon: MessageSquare, perms: ['submissions.manage'] },
     ],
   },
@@ -86,7 +86,7 @@ const navGroups = computed(() =>
     .filter((group) => group.items.length > 0),
 )
 
-const canQuickCash = computed(() => adminStore.hasPermission('payments.view'))
+const canQuickCash = computed(() => adminStore.hasAnyPermission(['payments.cash', 'payments.view']))
 
 const currentNavLabel = computed(() => {
   for (const group of navGroupsRaw) {
@@ -203,15 +203,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         </div>
 
         <div class="topbar-left">
-          <button
-            v-if="canQuickCash"
-            type="button"
-            class="topbar-cash-btn"
-            @click="adminStore.openQuickCash()"
-          >
-            <Banknote :size="16" />
-            <span>پرداخت نقدی</span>
-          </button>
 
           <button
             type="button"

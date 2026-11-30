@@ -6,7 +6,7 @@ import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { AdminRole, AdminUser, AuditLogItem, BackupSnapshotItem, PermissionMeta, RoleDefinition } from '../types'
-import { formatIsoToJalaliFull } from '../utils/jalali'
+import { formatIsoToJalaliDateTime } from '../utils/jalali'
 
 const admins = ref<AdminUser[]>([])
 const roles = ref<RoleDefinition[]>([])
@@ -20,7 +20,7 @@ const restoreFileInput = ref<HTMLInputElement | null>(null)
 const logFromDate = ref('')
 const logToDate = ref('')
 const activeTab = ref<'admins' | 'roles' | 'logs' | 'backups' | 'security'>(
-  adminStore.hasPermission('admins.manage') ? 'admins' : adminStore.hasPermission('system.backup') ? 'backups' : 'security',
+  adminStore.hasPermission('admins.manage') ? 'admins' : adminStore.hasAnyPermission(['audit.view', 'system.backup']) ? 'logs' : adminStore.hasPermission('system.backup') ? 'backups' : 'security',
 )
 
 const newAdmin = reactive({
@@ -91,16 +91,17 @@ function applyRolePresetToEdit() {
 
 const SIDEBAR_PREVIEW_RULES: Array<{ label: string; anyPerm: string[] }> = [
   { label: 'داشبورد', anyPerm: ['dashboard.view'] },
-  { label: 'نذورات و پرداخت نقدی', anyPerm: ['payments.view', 'campaigns.manage'] },
+  { label: 'نذورات و پرداخت نقدی', anyPerm: ['payments.view', 'payments.cash', 'payments.review', 'campaigns.manage'] },
   { label: 'رویدادها', anyPerm: ['events.manage', 'registrations.manage'] },
   { label: 'کانون نوجوانان', anyPerm: ['youth.manage', 'events.manage', 'registrations.manage'] },
   { label: 'پایگاه بسیج', anyPerm: ['basij.manage', 'events.manage', 'registrations.manage'] },
   { label: 'اخبار و اطلاعیه‌ها', anyPerm: ['posts.manage'] },
   { label: 'رسانه', anyPerm: ['media.manage'] },
-  { label: 'کاربران', anyPerm: ['users.manage'] },
-  { label: 'مسئولین و معنوی', anyPerm: ['submissions.manage', 'posts.manage'] },
+  { label: 'کاربران و ارسال پیام', anyPerm: ['users.manage', 'messages.send'] },
+  { label: 'مسئولین و معنوی', anyPerm: ['figures.manage', 'submissions.manage', 'posts.manage'] },
   { label: 'پیام‌ها و پرسش‌ها', anyPerm: ['submissions.manage'] },
   { label: 'تنظیمات سایت', anyPerm: ['settings.manage'] },
+  { label: 'گزارش فعالیت مدیران', anyPerm: ['audit.view', 'system.backup'] },
 ]
 
 function previewSections(perms: string[], role: AdminRole): string[] {
@@ -123,6 +124,9 @@ const actionLabels: Record<string, string> = {
   create_event: 'ایجاد رویداد',
   update_event: 'ویرایش رویداد',
   delete_event: 'حذف رویداد',
+  edit_card_payment: 'ویرایش / رد فیش کارت به کارت',
+  create_category: 'ایجاد دسته‌بندی جدید',
+  delete_category: 'حذف دسته‌بندی',
   upload_cover: 'بارگذاری تصویر شاخص',
   upload_file: 'بارگذاری فایل فرم',
   upload_media: 'بارگذاری رسانه',
@@ -172,15 +176,15 @@ async function loadSystem() {
   if (adminStore.hasPermission('admins.manage')) {
     admins.value = (await AdminApi.getAdmins()).items
   }
-  if (adminStore.hasPermission('system.backup')) {
-    const [logsRes, backupsRes] = await Promise.all([
-      AdminApi.getAuditLogs({
-        from_date: logFromDate.value || undefined,
-        to_date: logToDate.value || undefined,
-      }),
-      AdminApi.getBackups(),
-    ])
+  if (adminStore.hasAnyPermission(['audit.view', 'system.backup'])) {
+    const logsRes = await AdminApi.getAuditLogs({
+      from_date: logFromDate.value || undefined,
+      to_date: logToDate.value || undefined,
+    })
     logs.value = logsRes.items
+  }
+  if (adminStore.hasPermission('system.backup')) {
+    const backupsRes = await AdminApi.getBackups()
     backups.value = backupsRes.items
   }
 }
@@ -381,7 +385,7 @@ onMounted(loadSystem)
       <button v-if="adminStore.hasPermission('system.backup')" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'backups' }" @click="activeTab = 'backups'">
         <Archive :size="15" /><span>پشتیبان‌گیری و بازیابی ({{ backups.length }})</span>
       </button>
-      <button v-if="adminStore.hasPermission('system.backup')" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'logs' }" @click="activeTab = 'logs'">
+      <button v-if="adminStore.hasAnyPermission(['audit.view', 'system.backup'])" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'logs' }" @click="activeTab = 'logs'">
         <History :size="15" /><span>گزارش وقایع مدیران</span>
       </button>
       <button type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'security' }" @click="activeTab = 'security'">
@@ -639,7 +643,7 @@ onMounted(loadSystem)
                 <td class="tabular">
                   {{ b.collections_count ?? '—' }} بخش / {{ b.total_records ?? '—' }} رکورد
                 </td>
-                <td class="tabular">{{ formatIsoToJalaliFull(b.created_at) }}</td>
+                <td class="tabular">{{ formatIsoToJalaliDateTime(b.created_at) }}</td>
                 <td>
                   <div style="display: flex; gap: 6px; flex-wrap: wrap">
                     <button type="button" class="btn btn-outline btn-sm" @click="downloadSavedSnapshot(b.filename)">
@@ -666,7 +670,7 @@ onMounted(loadSystem)
     </div>
 
     <!-- Tab 4: Audit Logs -->
-    <div v-else-if="activeTab === 'logs' && adminStore.hasPermission('system.backup')" class="card">
+    <div v-else-if="activeTab === 'logs' && adminStore.hasAnyPermission(['audit.view', 'system.backup'])" class="card">
       <div class="card-header">
         <h2 class="card-title"><History :size="17" /> گزارش وقایع مدیران</h2>
         <PersianDatePicker
@@ -687,7 +691,7 @@ onMounted(loadSystem)
               <td><strong>{{ l.admin_username }}</strong></td>
               <td><span class="badge badge-neutral">{{ actionLabel(l.action) }}</span></td>
               <td class="tabular">{{ entityLabel(l.entity_type) }}</td>
-              <td class="tabular">{{ formatIsoToJalaliFull(l.created_at) }}</td>
+              <td class="tabular">{{ formatIsoToJalaliDateTime(l.created_at) }}</td>
             </tr>
             <tr v-if="!logs.length"><td colspan="4" class="muted" style="text-align: center; padding: 24px">گزارشی ثبت نشده است.</td></tr>
           </tbody>

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Calendar, Download, Edit3, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
+import { Calendar, Clock, Download, Edit3, FolderPlus, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import CategoryManagerModal from '../components/CategoryManagerModal.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { CustomFieldSchema, EventItem, EventRegistrationItem } from '../types'
+import type { CategoryItem, CustomFieldSchema, EventItem, EventRegistrationItem } from '../types'
 import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const events = ref<EventItem[]>([])
@@ -45,21 +46,43 @@ const form = reactive({
   custom_fields: [] as CustomFieldSchema[],
 })
 
-const categoryLabels: Record<string, string> = {
-  ceremony: 'مراسم مذهبی',
-  class: 'دوره آموزشی',
-  volunteer: 'جهادی و خادمی',
-  conference: 'نشست و همایش',
-  camp: 'اردو',
-  youth: 'نوجوانان',
-  basij: 'بسیج',
-  quran: 'قرآنی و دعا',
-  charity: 'خیریه و مواسات',
-  sports: 'ورزشی و سلامت',
+const eventCategories = ref<CategoryItem[]>([])
+const showCategoryModal = ref(false)
+const categoryLabels = computed<Record<string, string>>(() => {
+  const base: Record<string, string> = {
+    ceremony: 'مراسم مذهبی',
+    class: 'دوره آموزشی',
+    volunteer: 'جهادی و خادمی',
+    conference: 'نشست و همایش',
+    camp: 'اردو',
+    youth: 'نوجوانان',
+    basij: 'بسیج',
+    quran: 'قرآنی و دعا',
+    charity: 'خیریه و مواسات',
+    sports: 'ورزشی و سلامت',
+  }
+  for (const c of eventCategories.value) {
+    base[c.key] = c.label
+  }
+  return base
+})
+
+async function loadEventCategories() {
+  try {
+    const res = await AdminApi.getCategories('events')
+    eventCategories.value = res.items || []
+  } catch {
+    // fallback
+  }
+}
+
+async function onEventCategoryChanged(created?: CategoryItem) {
+  await loadEventCategories()
+  if (created) form.category = created.key
 }
 
 function catLabel(cat: string) {
-  return categoryLabels[cat] || cat
+  return categoryLabels.value[cat] || cat
 }
 
 const statusLabels: Record<string, string> = {
@@ -126,6 +149,7 @@ function editEvent(evt: EventItem) {
   form.location = evt.location
   form.start_at = evt.start_at
   form.end_at = evt.end_at || ''
+  form.registration_deadline = evt.registration_deadline || ''
   form.capacity = evt.capacity
   form.requires_auth = evt.requires_auth
   form.is_paid = evt.is_paid
@@ -221,7 +245,7 @@ function downloadRegsExcel(eventId: string) {
   AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/registrations.xlsx`, `event-${eventId}-registrations.xlsx`)
 }
 
-onMounted(loadEvents)
+onMounted(() => { loadEvents(); loadEventCategories() })
 </script>
 
 <template>
@@ -232,6 +256,10 @@ onMounted(loadEvents)
         <p class="page-subtitle">مدیریت مراسمات، کلاس‌ها، ظرفیت ثبت‌نام، فیلدهای سفارشی و حضور و غیاب</p>
       </div>
       <div class="page-actions">
+        <button type="button" class="btn btn-outline" @click="showCategoryModal = true">
+          <FolderPlus :size="15" />
+          <span>دسته‌بندی جدید</span>
+        </button>
         <button
           v-if="adminStore.hasPermission('events.manage')"
           type="button"
@@ -256,18 +284,14 @@ onMounted(loadEvents)
         <div class="field"><label>عنوان رویداد *</label><input v-model="form.title" class="input" required /></div>
         <div class="field">
           <label>دسته‌بندی</label>
-          <select v-model="form.category" class="select">
-            <option value="ceremony">مراسم مذهبی</option>
-            <option value="class">کلاس و دوره</option>
-            <option value="volunteer">جهادی و خادمی</option>
-            <option value="conference">نشست و همایش</option>
-            <option value="camp">اردو</option>
-            <option value="youth">نوجوانان (نمایش در بخش نوجوانان)</option>
-            <option value="basij">بسیج (نمایش در بخش بسیج)</option>
-            <option value="quran">قرآنی و دعا</option>
-            <option value="charity">خیریه و مواسات</option>
-            <option value="sports">ورزشی و سلامت</option>
-          </select>
+          <div style="display: flex; gap: 8px; align-items: center">
+            <select v-model="form.category" class="select" style="flex: 1">
+              <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" title="ایجاد دسته‌بندی جدید" @click="showCategoryModal = true">
+              <Plus :size="14" /> جدید
+            </button>
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>انتخاب یک‌جای بازه تاریخ و ساعت رویداد (تقویم شمسی)</label>
@@ -304,7 +328,9 @@ onMounted(loadEvents)
           <PersianDatePicker
             v-model="form.registration_deadline"
             enable-time
-            placeholder="انتخاب آخرین مهلت ثبت‌نام..."
+            allow-manual-text
+            clearable
+            placeholder="انتخاب آخرین مهلت ثبت‌نام (مثلاً ۱۴۰۵/۰۴/۲۰ - ساعت ۲۳:۵۹)..."
           />
         </div>
         <div class="field"><label>مکان</label><input v-model="form.location" class="input" /></div>
@@ -465,6 +491,11 @@ onMounted(loadEvents)
               <td>
                 <span>{{ evt.start_at }}</span>
                 <div v-if="evt.end_at" class="muted text-sm">تا {{ evt.end_at }}</div>
+                <div v-if="evt.registration_deadline" class="muted text-sm" style="margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap">
+                  <Clock :size="12" />
+                  <span>مهلت ثبت‌نام: {{ evt.registration_deadline }}</span>
+                  <span v-if="evt.is_registration_expired" class="badge badge-red" style="font-size: 0.7rem">منقضی‌شده</span>
+                </div>
               </td>
               <td class="tabular">
                 <div class="cap-cell">
@@ -599,6 +630,12 @@ onMounted(loadEvents)
         </table>
       </div>
     </div>
+    <CategoryManagerModal
+      v-model:open="showCategoryModal"
+      scope="events"
+      :categories="eventCategories"
+      @changed="onEventCategoryChanged"
+    />
   </AdminLayout>
 </template>
 

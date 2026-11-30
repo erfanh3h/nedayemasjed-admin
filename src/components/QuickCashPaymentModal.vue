@@ -37,7 +37,7 @@ function fmt(n: number) {
 
 function getRemaining(c: CampaignItem): number | null {
   if (typeof c.remaining_amount_toman === 'number') return Math.max(0, c.remaining_amount_toman)
-  if (!c.goal_amount_toman || c.goal_amount_toman <= 0) return null
+  if (c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0) return null
   const used = (c.collected_amount_toman || 0) + (c.reserved_amount_toman || 0)
   return Math.max(0, c.goal_amount_toman - used)
 }

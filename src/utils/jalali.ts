@@ -288,3 +288,33 @@ export function parseDateRangeString(
   }
   return { start: parseDateStringToJalali(raw), end: null }
 }
+
+export function formatIsoToJalaliDateTime(iso: string): string {
+  if (!iso || !String(iso).trim()) return '—'
+  const raw = String(iso).trim()
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) {
+    return formatIsoToJalaliFull(raw)
+  }
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(d)
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0)
+    const gy = get('year')
+    const gm = get('month')
+    const gd = get('day')
+    const hh = get('hour') % 24
+    const mm = get('minute')
+    const j = gregorianToJalali(gy, gm, gd)
+    return `${toPersianDigits(`${j.jy}/${pad2(j.jm)}/${pad2(j.jd)}`)} — ${toPersianDigits(`${pad2(hh)}:${pad2(mm)}`)}`
+  } catch {
+    return formatIsoToJalaliFull(raw)
+  }
+}
