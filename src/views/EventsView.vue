@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Calendar, Clock, Download, Edit3, FolderPlus, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
+import { BarChart3, Calendar, Clock, Download, Edit3, FolderPlus, Lock, Pin, Plus, Search, Trash2, Users, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import CategoryManagerModal from '../components/CategoryManagerModal.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
-import type { CategoryItem, CustomFieldSchema, EventItem, EventRegistrationItem } from '../types'
+import type { CategoryItem, CustomFieldSchema, EventItem, EventRegistrationItem, EventType, PollOptionSchema, PollVoteItem } from '../types'
 import { resolveCoverUpload } from '../utils/uploadHelper'
 
 const events = ref<EventItem[]>([])
@@ -17,6 +17,7 @@ const editingId = ref<string | null>(null)
 const showForm = ref(false)
 const searchQuery = ref('')
 const categoryFilter = ref('')
+const typeFilter = ref<'' | EventType>('')
 const statusFilter = ref('')
 const fromDate = ref('')
 const toDate = ref('')
@@ -24,11 +25,14 @@ const coverFile = ref<File | null>(null)
 const selectedEventForRegs = ref<EventItem | null>(null)
 const registrations = ref<EventRegistrationItem[]>([])
 const regSearch = ref('')
+const selectedPollEvent = ref<EventItem | null>(null)
+const pollVotes = ref<PollVoteItem[]>([])
 
 const form = reactive({
   title: '',
   summary: '',
   description: '',
+  event_type: 'registration' as EventType,
   category: 'ceremony' as EventItem['category'],
   location: 'شبستان اصلی مسجد',
   start_at: '',
@@ -44,6 +48,13 @@ const form = reactive({
   is_featured: false,
   show_in_header: false,
   custom_fields: [] as CustomFieldSchema[],
+  poll_question: '',
+  poll_options: [
+    { text: '' },
+    { text: '' },
+  ] as PollOptionSchema[],
+  poll_allow_multiple: false,
+  poll_show_results: true,
 })
 
 const eventCategories = ref<CategoryItem[]>([])
@@ -98,6 +109,8 @@ function fmt(n: number) {
 const filteredEvents = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return events.value.filter((evt) => {
+    const etype = evt.event_type || 'registration'
+    if (typeFilter.value && etype !== typeFilter.value) return false
     if (categoryFilter.value && evt.category !== categoryFilter.value) return false
     if (statusFilter.value && evt.status !== statusFilter.value) return false
     if (!q) return true
@@ -122,6 +135,7 @@ function resetForm() {
   form.title = ''
   form.summary = ''
   form.description = ''
+  form.event_type = 'registration'
   form.category = 'ceremony'
   form.location = 'شبستان اصلی مسجد'
   form.start_at = ''
@@ -137,6 +151,10 @@ function resetForm() {
   form.is_featured = false
   form.show_in_header = false
   form.custom_fields = []
+  form.poll_question = ''
+  form.poll_options = [{ text: '' }, { text: '' }]
+  form.poll_allow_multiple = false
+  form.poll_show_results = true
 }
 
 function editEvent(evt: EventItem) {
@@ -145,6 +163,7 @@ function editEvent(evt: EventItem) {
   form.title = evt.title
   form.summary = evt.summary
   form.description = evt.description
+  form.event_type = evt.event_type || 'registration'
   form.category = evt.category
   form.location = evt.location
   form.start_at = evt.start_at
@@ -160,7 +179,25 @@ function editEvent(evt: EventItem) {
   form.is_featured = evt.is_featured
   form.show_in_header = Boolean(evt.show_in_header)
   form.custom_fields = JSON.parse(JSON.stringify(evt.custom_fields || []))
+  form.poll_question = evt.poll_question || ''
+  form.poll_options = evt.poll_options?.length
+    ? JSON.parse(JSON.stringify(evt.poll_options))
+    : [{ text: '' }, { text: '' }]
+  form.poll_allow_multiple = Boolean(evt.poll_allow_multiple)
+  form.poll_show_results = evt.poll_show_results !== false
   showForm.value = true
+}
+
+function addPollOption() {
+  form.poll_options.push({ text: '' })
+}
+
+function removePollOption(idx: number) {
+  if (form.poll_options.length <= 2) {
+    adminStore.toast('نظرسنجی باید حداقل ۲ گزینه داشته باشد.', 'error')
+    return
+  }
+  form.poll_options.splice(idx, 1)
 }
 
 function addCustomField() {
@@ -199,10 +236,28 @@ async function loadEvents() {
 }
 
 async function saveEvent() {
+  if (form.event_type === 'poll') {
+    if (!form.poll_question.trim() && !form.title.trim()) {
+      adminStore.toast('متن سوال نظرسنجی الزامی است.', 'error')
+      return
+    }
+    const validOpts = form.poll_options.filter((o) => o.text && o.text.trim())
+    if (validOpts.length < 2) {
+      adminStore.toast('نظرسنجی باید حداقل ۲ گزینه غیرخالی داشته باشد.', 'error')
+      return
+    }
+  }
   saving.value = true
   try {
-    const coverUrl = await resolveCoverUpload(form.cover_image_url, coverFile.value, 'events', form.title)
-    const payload = { ...form, cover_image_url: coverUrl }
+    const coverUrl = await resolveCoverUpload(form.cover_image_url, coverFile.value, 'events', form.title || form.poll_question)
+    const payload = {
+      ...form,
+      location: form.event_type === 'poll' && !editingId.value && form.location === 'شبستان اصلی مسجد' ? '' : form.location,
+      cover_image_url: coverUrl,
+      poll_options: form.poll_options
+        .filter((o) => o.text && o.text.trim())
+        .map((o) => ({ ...(o.id ? { id: o.id } : {}), text: o.text.trim() })),
+    }
     if (editingId.value) {
       await AdminApi.updateEvent(editingId.value, payload)
       adminStore.toast('رویداد ویرایش شد.', 'success')
@@ -245,6 +300,25 @@ function downloadRegsExcel(eventId: string) {
   AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/registrations.xlsx`, `event-${eventId}-registrations.xlsx`)
 }
 
+async function openPollResults(evt: EventItem) {
+  selectedEventForRegs.value = null
+  const res = await AdminApi.getEventPollVotes(evt.id)
+  selectedPollEvent.value = res.event
+  pollVotes.value = res.items
+}
+
+const pollOptionMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const opt of selectedPollEvent.value?.poll_options || []) {
+    if (opt.id) map[opt.id] = opt.text
+  }
+  return map
+})
+
+function downloadPollVotesCsv(eventId: string) {
+  AdminApi.downloadAuthenticatedFile(`/api/admin/events/${eventId}/poll-votes.csv`, `poll-votes-${eventId}.csv`)
+}
+
 onMounted(() => { loadEvents(); loadEventCategories() })
 </script>
 
@@ -281,7 +355,22 @@ onMounted(() => { loadEvents(); loadEventCategories() })
       </div>
 
       <form class="form-grid" @submit.prevent="saveEvent">
-        <div class="field"><label>عنوان رویداد *</label><input v-model="form.title" class="input" required /></div>
+        <div class="field">
+          <label>نوع رویداد *</label>
+          <select v-model="form.event_type" class="select">
+            <option value="registration">رویداد ثبت‌نامی</option>
+            <option value="poll">نظرسنجی (بدون ثبت‌نام)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>{{ form.event_type === 'poll' ? 'عنوان کوتاه (اختیاری)' : 'عنوان رویداد *' }}</label>
+          <input
+            v-model="form.title"
+            class="input"
+            :required="form.event_type !== 'poll'"
+            :placeholder="form.event_type === 'poll' ? 'در صورت خالی بودن، از متن سوال استفاده می‌شود' : ''"
+          />
+        </div>
         <div class="field">
           <label>دسته‌بندی</label>
           <div style="display: flex; gap: 8px; align-items: center">
@@ -304,13 +393,13 @@ onMounted(() => { loadEvents(); loadEventCategories() })
           />
         </div>
         <div class="field">
-          <label>زمان شروع / شرح برگزاری *</label>
+          <label>{{ form.event_type === 'poll' ? 'زمان شروع / شرح برگزاری (اختیاری)' : 'زمان شروع / شرح برگزاری *' }}</label>
           <PersianDatePicker
             v-model="form.start_at"
             enable-time
             allow-manual-text
             allow-range
-            required
+            :required="form.event_type !== 'poll'"
             placeholder="انتخاب تاریخ شمسی یا شرح (مثلاً پنج‌شنبه‌ها)..."
           />
         </div>
@@ -324,18 +413,18 @@ onMounted(() => { loadEvents(); loadEventCategories() })
           />
         </div>
         <div class="field">
-          <label>تاریخ / مهلت ثبت‌نام (تقویم شمسی)</label>
+          <label>{{ form.event_type === 'poll' ? 'مهلت شرکت در نظرسنجی (تقویم شمسی)' : 'تاریخ / مهلت ثبت‌نام (تقویم شمسی)' }}</label>
           <PersianDatePicker
             v-model="form.registration_deadline"
             enable-time
             allow-manual-text
             clearable
-            placeholder="انتخاب آخرین مهلت ثبت‌نام (مثلاً ۱۴۰۵/۰۴/۲۰ - ساعت ۲۳:۵۹)..."
+            :placeholder="form.event_type === 'poll' ? 'انتخاب آخرین مهلت نظرسنجی...' : 'انتخاب آخرین مهلت ثبت‌نام (مثلاً ۱۴۰۵/۰۴/۲۰ - ساعت ۲۳:۵۹)...'"
           />
         </div>
-        <div class="field"><label>مکان</label><input v-model="form.location" class="input" /></div>
-        <div class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="form.capacity" type="number" min="0" class="input" /></div>
-        <div class="field"><label>عنوان دکمه اقدام</label><input v-model="form.action_label" class="input" /></div>
+        <div class="field"><label>{{ form.event_type === 'poll' ? 'مکان (اختیاری)' : 'مکان' }}</label><input v-model="form.location" class="input" :placeholder="form.event_type === 'poll' ? 'اختیاری' : ''" /></div>
+        <div v-if="form.event_type !== 'poll'" class="field"><label>ظرفیت (۰ = نامحدود)</label><input v-model.number="form.capacity" type="number" min="0" class="input" /></div>
+        <div v-if="form.event_type !== 'poll'" class="field"><label>عنوان دکمه اقدام</label><input v-model="form.action_label" class="input" /></div>
         <div class="field">
           <label>وضعیت</label>
           <select v-model="form.status" class="select">
@@ -358,18 +447,58 @@ onMounted(() => { loadEvents(); loadEventCategories() })
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات کامل</label><textarea v-model="form.description" class="textarea" rows="3" /></div>
 
         <div class="toggles" style="grid-column: 1 / -1">
-          <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده</strong> (مهمان اجازه ثبت‌نام ندارد)</label>
-          <label><input v-model="form.is_paid" type="checkbox" /> رویداد دارای شهریه است</label>
+          <label><input v-model="form.requires_auth" type="checkbox" /> <strong>فقط کاربران واردشده</strong> ({{ form.event_type === 'poll' ? 'مهمان اجازه رای‌دهی ندارد' : 'مهمان اجازه ثبت‌نام ندارد' }})</label>
+          <label v-if="form.event_type !== 'poll'"><input v-model="form.is_paid" type="checkbox" /> رویداد دارای شهریه است</label>
           <label><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
           <label><input v-model="form.show_in_header" type="checkbox" /> <strong>سنجاق به نوار بالای هدر</strong> (نمایش در کنار بسیج و نوجوانان)</label>
         </div>
 
-        <div v-if="form.is_paid" class="field">
+        <div v-if="form.event_type !== 'poll' && form.is_paid" class="field">
           <label>مبلغ شهریه (تومان)</label>
           <input v-model.number="form.price_toman" type="number" min="0" class="input" />
         </div>
 
-        <div class="cf-builder" style="grid-column: 1 / -1">
+        <div v-if="form.event_type === 'poll'" class="cf-builder" style="grid-column: 1 / -1">
+          <div class="cf-head">
+            <div>
+              <strong>تنظیمات و گزینه‌های نظرسنجی ({{ fmt(form.poll_options.length) }})</strong>
+              <div class="muted text-sm">کاربران عضو و مهمانان بدون نیاز به ثبت‌نام می‌توانند در این نظرسنجی شرکت کنند</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" @click="addPollOption">
+              <Plus :size="14" /> افزودن گزینه
+            </button>
+          </div>
+
+          <div class="field" style="margin-bottom: 12px">
+            <label>متن سوال نظرسنجی *</label>
+            <input
+              v-model="form.poll_question"
+              class="input"
+              required
+              placeholder="مثلاً: بهترین زمان برگزاری مراسم چه ساعتی است؟"
+            />
+          </div>
+
+          <div class="toggles" style="padding-top: 0; margin-bottom: 10px">
+            <label><input v-model="form.poll_allow_multiple" type="checkbox" /> امکان انتخاب چند گزینه همزمان</label>
+            <label><input v-model="form.poll_show_results" type="checkbox" /> نمایش نتایج و درصد آرا به شرکت‌کنندگان</label>
+          </div>
+
+          <div v-for="(opt, idx) in form.poll_options" :key="opt.id || idx" class="poll-opt-row">
+            <span class="muted tabular" style="min-width: 24px">{{ fmt(idx + 1) }}.</span>
+            <input v-model="opt.text" class="input" :placeholder="`متن گزینه ${fmt(idx + 1)}...`" required />
+            <button
+              type="button"
+              class="btn btn-danger btn-sm btn-icon"
+              aria-label="حذف گزینه"
+              @click="removePollOption(idx)"
+            >
+              <Trash2 :size="14" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="form.event_type !== 'poll'" class="cf-builder" style="grid-column: 1 / -1">
           <div class="cf-head">
             <div>
               <strong>فیلدهای سفارشی فرم ثبت‌نام ({{ fmt(form.custom_fields.length) }})</strong>
@@ -438,6 +567,11 @@ onMounted(() => { loadEvents(); loadEventCategories() })
             placeholder="بازه تاریخ ثبت..."
             @range-change="loadEvents"
           />
+          <select v-model="typeFilter" class="select" style="width: auto; min-width: 135px">
+            <option value="">همه نوع‌ها</option>
+            <option value="registration">ثبت‌نامی</option>
+            <option value="poll">نظرسنجی</option>
+          </select>
           <select v-model="categoryFilter" class="select" style="width: auto; min-width: 145px">
             <option value="">همه دسته‌ها</option>
             <option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option>
@@ -469,7 +603,7 @@ onMounted(() => { loadEvents(); loadEventCategories() })
               <th>عنوان رویداد</th>
               <th>دسترسی</th>
               <th>زمان برگزاری</th>
-              <th>ظرفیت و ثبت‌نام</th>
+              <th>ظرفیت / آرا</th>
               <th>وضعیت</th>
               <th>عملیات</th>
             </tr>
@@ -479,6 +613,7 @@ onMounted(() => { loadEvents(); loadEventCategories() })
               <td>
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
                   <strong>{{ evt.title }}</strong>
+                  <span v-if="evt.event_type === 'poll'" class="badge badge-accent"><BarChart3 :size="11" /> نظرسنجی</span>
                   <span class="badge badge-neutral">{{ catLabel(evt.category) }}</span>
                   <span v-if="evt.show_in_header" class="badge badge-accent"><Pin :size="11" /> سنجاق در هدر</span>
                 </div>
@@ -489,16 +624,20 @@ onMounted(() => { loadEvents(); loadEventCategories() })
                 <span v-else class="badge badge-green">عضو و مهمان</span>
               </td>
               <td>
-                <span>{{ evt.start_at }}</span>
+                <span v-if="evt.start_at">{{ evt.start_at }}</span>
+                <span v-else class="muted">—</span>
                 <div v-if="evt.end_at" class="muted text-sm">تا {{ evt.end_at }}</div>
                 <div v-if="evt.registration_deadline" class="muted text-sm" style="margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap">
                   <Clock :size="12" />
-                  <span>مهلت ثبت‌نام: {{ evt.registration_deadline }}</span>
+                  <span>{{ evt.event_type === 'poll' ? 'مهلت نظرسنجی:' : 'مهلت ثبت‌نام:' }} {{ evt.registration_deadline }}</span>
                   <span v-if="evt.is_registration_expired" class="badge badge-red" style="font-size: 0.7rem">منقضی‌شده</span>
                 </div>
               </td>
               <td class="tabular">
-                <div class="cap-cell">
+                <div v-if="evt.event_type === 'poll'" class="cap-cell">
+                  <span>{{ fmt(evt.poll_total_votes || 0) }} رأی</span>
+                </div>
+                <div v-else class="cap-cell">
                   <span>{{ fmt(evt.registered_count) }} / {{ evt.capacity ? fmt(evt.capacity) : '∞' }}</span>
                   <div v-if="evt.capacity > 0" class="cap-bar">
                     <div
@@ -519,7 +658,16 @@ onMounted(() => { loadEvents(); loadEventCategories() })
               <td>
                 <div class="row-actions">
                   <button
-                    v-if="adminStore.hasPermission('registrations.manage')"
+                    v-if="evt.event_type === 'poll'"
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    @click="openPollResults(evt)"
+                  >
+                    <BarChart3 :size="14" />
+                    <span>نتایج نظرسنجی</span>
+                  </button>
+                  <button
+                    v-else-if="adminStore.hasPermission('registrations.manage')"
                     type="button"
                     class="btn btn-outline btn-sm"
                     @click="openRegistrations(evt)"
@@ -630,6 +778,66 @@ onMounted(() => { loadEvents(); loadEventCategories() })
         </table>
       </div>
     </div>
+    <div v-if="selectedPollEvent" class="card form-panel" style="margin-top: 20px; margin-bottom: 0">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">نتایج نظرسنجی «{{ selectedPollEvent.title }}»</h3>
+          <p class="card-desc">
+            {{ selectedPollEvent.poll_question || selectedPollEvent.title }} · مجموع آرا: {{ fmt(selectedPollEvent.poll_total_votes || 0) }}
+          </p>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-accent btn-sm" @click="downloadPollVotesCsv(selectedPollEvent.id)">
+            <Download :size="14" /> خروجی CSV
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" @click="selectedPollEvent = null">
+            <X :size="14" /> بستن
+          </button>
+        </div>
+      </div>
+
+      <div class="poll-results-admin">
+        <div v-for="res in selectedPollEvent.poll_results || []" :key="res.id" class="poll-res-item">
+          <div class="poll-res-head">
+            <strong>{{ res.text }}</strong>
+            <span class="tabular muted">{{ fmt(res.votes_count || 0) }} رأی ({{ fmt(res.percentage || 0) }}٪)</span>
+          </div>
+          <div class="cap-bar" style="height: 8px">
+            <div class="cap-fill" :style="{ width: `${res.percentage || 0}%` }" />
+          </div>
+        </div>
+      </div>
+
+      <div v-if="pollVotes.length === 0" class="empty-box" style="padding: 24px">
+        <span class="muted">هنوز رأیی ثبت نشده است.</span>
+      </div>
+
+      <div v-else class="table-wrap" style="margin-top: 16px">
+        <table>
+          <thead>
+            <tr>
+              <th>نام</th>
+              <th>موبایل</th>
+              <th>نوع</th>
+              <th>گزینه‌های انتخاب‌شده</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="v in pollVotes" :key="v.id">
+              <td><strong>{{ v.voter_name || 'مهمان' }}</strong></td>
+              <td dir="ltr" class="tabular">{{ v.voter_mobile || '—' }}</td>
+              <td>
+                <span class="badge" :class="v.actor_type === 'user' ? 'badge-green' : 'badge-neutral'">
+                  {{ v.actor_type === 'user' ? 'عضو' : 'مهمان' }}
+                </span>
+              </td>
+              <td>{{ v.option_ids.map((id) => pollOptionMap[id] || id).join('، ') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <CategoryManagerModal
       v-model:open="showCategoryModal"
       scope="events"
@@ -678,6 +886,34 @@ onMounted(() => { loadEvents(); loadEventCategories() })
   padding: 10px;
   border-radius: 10px;
   background: var(--bg-surface-2);
+}
+
+.poll-opt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.poll-results-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.poll-res-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poll-res-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
 }
 
 .cf-req {

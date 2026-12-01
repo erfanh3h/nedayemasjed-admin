@@ -9,6 +9,7 @@ import type {
   DevotionalTextItem,
   EventItem,
   EventRegistrationItem,
+  PollVoteItem,
   FaqItem,
   HadithItem,
   MediaItem,
@@ -174,6 +175,9 @@ export class AdminApi {
   }
   static getEventRegistrations(eventId: string): Promise<{ items: EventRegistrationItem[] }> {
     return this.request(`/api/admin/events/${eventId}/registrations`)
+  }
+  static getEventPollVotes(eventId: string): Promise<{ event: EventItem; items: PollVoteItem[] }> {
+    return this.request(`/api/admin/events/${eventId}/poll-votes`)
   }
   static updateRegistrationStatus(regId: string, status: EventRegistrationItem['status']): Promise<EventRegistrationItem> {
     return this.request(`/api/admin/registrations/${regId}`, { method: 'PATCH', body: JSON.stringify({ status }) })
