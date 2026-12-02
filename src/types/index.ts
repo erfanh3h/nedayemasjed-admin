@@ -132,7 +132,7 @@ export interface SiteSettings {
     zikr_phrase: string
     zikr_goal: number
     quran_enabled: boolean
-    quran_translation: 'fa.makarem' | 'fa.ansarian'
+    quran_translation: 'fa.makarem'
     quran_default_surah: number
     quran_show_audio: boolean
     youth_enabled: boolean

@@ -341,7 +341,6 @@ async function saveSettings() {
             <label>ترجمه پیش‌فرض قرآن</label>
             <select v-model="settings.features.quran_translation" class="select">
               <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
-              <option value="fa.ansarian">استاد حسین انصاریان</option>
             </select>
           </div>
           <div class="field"><label>سوره پیش‌فرض قرآن (۱ تا ۱۱۴)</label><input v-model.number="settings.features.quran_default_surah" type="number" min="1" max="114" class="input" /></div>
