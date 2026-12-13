@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [vue()],
   base: '/admin/',
   server: {
+    host: '127.0.0.1',
     port: 3001,
     proxy: {
       '/api': {
