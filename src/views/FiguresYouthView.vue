@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { BookOpen, Compass, Pin, Plus, Quote, Trash2, UserCheck } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import { resolveCoverUpload } from '../utils/uploadHelper'
@@ -36,7 +37,7 @@ const figureForm = reactive({
   order: 1,
 })
 
-const hadithForm = reactive({ text_ar: '', text_fa: '', source: '' })
+const hadithForm = reactive({ text_ar: '', text_fa: '', source: '', tags: [] as string[] })
 const devotionalForm = reactive({
   collection: 'sahifa' as DevotionalTextItem['collection'],
   category: 'دعا و نیایش',
@@ -44,6 +45,7 @@ const devotionalForm = reactive({
   text_ar: '',
   text_fa: '',
   source: '',
+  tags: [] as string[],
   order: 1,
 })
 
@@ -116,6 +118,7 @@ async function addHadith() {
   hadithForm.text_ar = ''
   hadithForm.text_fa = ''
   hadithForm.source = ''
+  hadithForm.tags = []
   adminStore.toast('حدیث جدید ثبت شد.', 'success')
   await loadAll()
 }
@@ -137,6 +140,7 @@ async function addDevotional() {
   devotionalForm.text_ar = ''
   devotionalForm.text_fa = ''
   devotionalForm.source = ''
+  devotionalForm.tags = []
   adminStore.toast('متن معنوی با موفقیت ثبت شد.', 'success')
   await loadAll()
 }
@@ -164,9 +168,11 @@ onMounted(loadAll)
         <RouterLink to="/youth" class="btn btn-outline btn-sm">
           <Compass :size="15" /> کانون نوجوانان
         </RouterLink>
+        <!-- Hidden for now:
         <RouterLink to="/basij" class="btn btn-outline btn-sm">
           <Compass :size="15" /> پایگاه بسیج
         </RouterLink>
+        -->
       </div>
     </div>
 
@@ -257,6 +263,7 @@ onMounted(loadAll)
         <div class="field"><label>متن عربی (اختیاری)</label><input v-model="hadithForm.text_ar" class="input" /></div>
         <div class="field"><label>منبع و نام معصوم (ع)</label><input v-model="hadithForm.source" class="input" placeholder="امام علی (ع) — نهج‌البلاغه" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>ترجمه فارسی حدیث *</label><input v-model="hadithForm.text_fa" class="input" required /></div>
+        <div class="field" style="grid-column: 1 / -1"><HashtagInput v-model="hadithForm.tags" /></div>
         <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن حدیث</button></div>
       </form>
 
@@ -305,6 +312,7 @@ onMounted(loadAll)
         <div class="field"><label>منبع</label><input v-model="devotionalForm.source" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>متن عربی (اختیاری)</label><textarea v-model="devotionalForm.text_ar" class="textarea" rows="2" dir="rtl" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>ترجمه / متن فارسی *</label><textarea v-model="devotionalForm.text_fa" class="textarea" rows="2" required /></div>
+        <div class="field" style="grid-column: 1 / -1"><HashtagInput v-model="devotionalForm.tags" /></div>
         <div><button type="submit" class="btn btn-primary btn-sm"><Plus :size="14" /> افزودن به کتابخانه</button></div>
       </form>
 
@@ -314,7 +322,13 @@ onMounted(loadAll)
           <tbody>
             <tr v-for="d in devotionalTexts" :key="d.id">
               <td><span class="badge badge-neutral">{{ collectionLabel(d.collection) }}</span></td>
-              <td><strong>{{ d.title }}</strong><div class="muted text-sm">{{ d.source }}</div></td>
+              <td>
+                <strong>{{ d.title }}</strong>
+                <div class="muted text-sm">{{ d.source }}</div>
+                <div v-if="d.tags?.length" class="table-tags">
+                  <span v-for="t in d.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
+              </td>
               <td>{{ d.category }}</td>
               <td><button type="button" class="btn btn-danger btn-sm btn-icon" @click="removeDevotional(d.id)"><Trash2 :size="14" /></button></td>
             </tr>

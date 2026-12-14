@@ -208,6 +208,7 @@ export interface EventItem {
   price_toman: number
   action_label: string
   cover_image_url: string
+  tags?: string[]
   custom_fields: CustomFieldSchema[]
   poll_question?: string
   poll_options?: PollOptionSchema[]
@@ -284,6 +285,7 @@ export interface CampaignItem {
   is_active: boolean
   is_featured: boolean
   show_in_header?: boolean
+  tags?: string[]
 }
 
 export interface PaymentItem {
@@ -317,7 +319,10 @@ export interface FaqItem {
   question: string
   answer: string
   category: string
+  tags?: string[]
   asked_by: string
+  mobile?: string
+  show_asker_name?: boolean
   is_published: boolean
   is_featured: boolean
   created_at: string
@@ -351,6 +356,7 @@ export interface YouthProgramItem {
   action_label: string
   action_url: string
   linked_event_slug?: string
+  tags?: string[]
   is_active: boolean
   order: number
 }
@@ -368,6 +374,7 @@ export interface BasijProgramItem {
   action_label: string
   action_url: string
   linked_event_slug?: string
+  tags?: string[]
   is_active: boolean
   order: number
 }
@@ -390,6 +397,7 @@ export interface HadithItem {
   text_ar: string
   text_fa: string
   source: string
+  tags?: string[]
   is_active: boolean
   is_pinned_today?: boolean
 }
@@ -402,6 +410,7 @@ export interface DevotionalTextItem {
   text_ar: string
   text_fa: string
   source: string
+  tags?: string[]
   order: number
   is_active: boolean
 }
@@ -414,6 +423,7 @@ export interface MediaItem {
   media_type: 'image' | 'audio' | 'video' | 'document' | 'file'
   category: 'general' | 'speech' | 'gallery' | 'banner' | 'document' | string
   description: string
+  tags?: string[]
   mime_type?: string
   size_bytes: number
   original_size_bytes?: number
@@ -421,6 +431,12 @@ export interface MediaItem {
   compression_note?: string
   is_public_gallery: boolean
   created_at: string
+}
+
+export interface TagSummaryItem {
+  tag: string
+  count: number
+  sections?: Record<string, number>
 }
 
 export interface SubmissionItem {

@@ -4,6 +4,7 @@ import { BarChart3, Calendar, Clock, Download, Edit3, FolderPlus, Lock, Pin, Plu
 import AdminLayout from '../components/AdminLayout.vue'
 import CategoryManagerModal from '../components/CategoryManagerModal.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -44,6 +45,7 @@ const form = reactive({
   price_toman: 0,
   action_label: 'ثبت‌نام در رویداد',
   cover_image_url: '',
+  tags: [] as string[],
   status: 'published' as EventItem['status'],
   is_featured: false,
   show_in_header: false,
@@ -114,7 +116,11 @@ const filteredEvents = computed(() => {
     if (categoryFilter.value && evt.category !== categoryFilter.value) return false
     if (statusFilter.value && evt.status !== statusFilter.value) return false
     if (!q) return true
-    return evt.title.toLowerCase().includes(q) || (evt.location || '').toLowerCase().includes(q)
+    return (
+      evt.title.toLowerCase().includes(q) ||
+      (evt.location || '').toLowerCase().includes(q) ||
+      (evt.tags || []).some((t) => t.toLowerCase().includes(q))
+    )
   })
 })
 
@@ -147,6 +153,7 @@ function resetForm() {
   form.price_toman = 0
   form.action_label = 'ثبت‌نام در رویداد'
   form.cover_image_url = ''
+  form.tags = []
   form.status = 'published'
   form.is_featured = false
   form.show_in_header = false
@@ -175,6 +182,7 @@ function editEvent(evt: EventItem) {
   form.price_toman = evt.price_toman
   form.action_label = evt.action_label
   form.cover_image_url = evt.cover_image_url
+  form.tags = [...(evt.tags || [])]
   form.status = evt.status
   form.is_featured = evt.is_featured
   form.show_in_header = Boolean(evt.show_in_header)
@@ -443,6 +451,9 @@ onMounted(() => { loadEvents(); loadEventCategories() })
             label="تصویر شاخص رویداد (انتخاب فایل مستقیم داخل فرم)"
           />
         </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="form.tags" />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="form.summary" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات کامل</label><textarea v-model="form.description" class="textarea" rows="3" /></div>
 
@@ -618,6 +629,9 @@ onMounted(() => { loadEvents(); loadEventCategories() })
                   <span v-if="evt.show_in_header" class="badge badge-accent"><Pin :size="11" /> سنجاق در هدر</span>
                 </div>
                 <div class="muted text-sm">{{ evt.location }}</div>
+                <div v-if="evt.tags?.length" class="table-tags">
+                  <span v-for="t in evt.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
               </td>
               <td>
                 <span v-if="evt.requires_auth" class="badge"><Lock :size="12" /> فقط اعضا</span>

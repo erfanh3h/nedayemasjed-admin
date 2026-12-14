@@ -24,6 +24,7 @@ import type {
   RoleDefinition,
   SiteSettings,
   SubmissionItem,
+  TagSummaryItem,
   YouthProgramItem,
 } from '../types'
 
@@ -124,7 +125,10 @@ export class AdminApi {
   }
 
 
-  // Dynamic Categories (news, events, charity)
+  // Dynamic Categories (news, events, charity) & Tags
+  static getTags(): Promise<{ items: TagSummaryItem[] }> {
+    return this.request('/api/admin/tags')
+  }
   static getCategories(scope?: 'news' | 'events' | 'charity'): Promise<{ items?: CategoryItem[]; news?: CategoryItem[]; events?: CategoryItem[]; charity?: CategoryItem[] }> {
     const suffix = scope ? `?scope=${encodeURIComponent(scope)}` : ''
     return this.request(`/api/admin/categories${suffix}`)
@@ -257,7 +261,7 @@ export class AdminApi {
   }
   static updateMedia(
     id: string,
-    body: { title?: string; category?: string; description?: string; is_public_gallery?: boolean },
+    body: { title?: string; category?: string; description?: string; is_public_gallery?: boolean; tags?: string[] },
   ): Promise<MediaItem> {
     return this.request(`/api/admin/media/${id}`, { method: 'PUT', body: JSON.stringify(body) })
   }

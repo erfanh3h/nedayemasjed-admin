@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { HelpCircle, Inbox, Plus, Search, Trash2, Users } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -18,14 +19,16 @@ const subToDate = ref('')
 
 const canSubmissions = computed(() => adminStore.hasPermission('submissions.manage'))
 
-const activeTab = ref<'submissions' | 'faqs'>('submissions')
+const activeTab = ref<'submissions' | 'faqs'>('faqs')
 
 const faqForm = reactive({
   question: '',
   answer: '',
   category: 'احکام و معارف',
+  tags: [] as string[],
   is_published: true,
   is_featured: false,
+  show_asker_name: false,
 })
 
 function subTypeLabel(t: string) {
@@ -91,6 +94,7 @@ async function createFaq() {
   await AdminApi.createFaq({ ...faqForm })
   faqForm.question = ''
   faqForm.answer = ''
+  faqForm.tags = []
   showFaqForm.value = false
   adminStore.toast('پرسش و پاسخ ثبت شد.', 'success')
   await loadAll()
@@ -101,8 +105,10 @@ async function saveFaqRow(f: FaqItem) {
     question: f.question,
     answer: f.answer,
     category: f.category,
+    tags: f.tags || [],
     is_published: f.is_published,
     is_featured: f.is_featured,
+    show_asker_name: Boolean(f.show_asker_name),
   })
   adminStore.toast('پاسخ ذخیره شد.', 'success')
   await loadAll()
@@ -145,24 +151,24 @@ onMounted(loadAll)
         type="button"
         role="tab"
         class="seg-tab"
-        :class="{ active: activeTab === 'submissions' }"
-        @click="activeTab = 'submissions'; searchQuery = ''"
+        :class="{ active: activeTab === 'faqs' }"
+        @click="activeTab = 'faqs'; searchQuery = ''"
       >
-        <Inbox :size="15" />
-        <span>پیام‌ها و درخواست‌ها</span>
-        <span class="seg-count">({{ fmt(submissions.length) }})</span>
+        <HelpCircle :size="15" />
+        <span>پرسش و پاسخ</span>
+        <span class="seg-count">({{ fmt(faqs.length) }})</span>
       </button>
       <button
         v-if="canSubmissions"
         type="button"
         role="tab"
         class="seg-tab"
-        :class="{ active: activeTab === 'faqs' }"
-        @click="activeTab = 'faqs'; searchQuery = ''"
+        :class="{ active: activeTab === 'submissions' }"
+        @click="activeTab = 'submissions'; searchQuery = ''"
       >
-        <HelpCircle :size="15" />
-        <span>پرسش و پاسخ شرعی</span>
-        <span class="seg-count">({{ fmt(faqs.length) }})</span>
+        <Inbox :size="15" />
+        <span>پیام‌ها و درخواست‌ها</span>
+        <span class="seg-count">({{ fmt(submissions.length) }})</span>
       </button>
     </div>
 
@@ -240,11 +246,13 @@ onMounted(loadAll)
       <form v-if="showFaqForm" class="form-grid" style="margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border-subtle)" @submit.prevent="createFaq">
         <div class="field"><label>متن پرسش *</label><input v-model="faqForm.question" class="input" required /></div>
         <div class="field"><label>دسته‌بندی</label><input v-model="faqForm.category" class="input" /></div>
+        <div class="field" style="grid-column: 1 / -1"><HashtagInput v-model="faqForm.tags" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>پاسخ</label><textarea v-model="faqForm.answer" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
           <div style="display: flex; gap: 16px">
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="faqForm.is_published" type="checkbox" /> منتشرشده</label>
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="faqForm.is_featured" type="checkbox" /> ویژه</label>
+            <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="faqForm.show_asker_name" type="checkbox" /> نمایش نام پرسش‌کننده</label>
           </div>
           <button type="submit" class="btn btn-primary btn-sm">ثبت پرسش و پاسخ</button>
         </div>
@@ -276,11 +284,35 @@ onMounted(loadAll)
             <tr v-for="f in filteredFaqs" :key="f.id">
               <td style="min-width: 300px">
                 <strong>{{ f.question }}</strong>
-                <div class="muted text-sm">پرسش‌کننده: {{ f.asked_by || 'مدیریت' }}</div>
+                <div class="muted text-sm">
+                  پرسش‌کننده: {{ f.asked_by || 'مدیریت' }}
+                  <span v-if="f.mobile" dir="ltr"> ({{ f.mobile }})</span>
+                </div>
                 <textarea v-model="f.answer" class="textarea" rows="2" placeholder="پاسخ را بنویسید..." style="margin-top: 8px" />
+                <div style="margin-top: 8px">
+                  <HashtagInput
+                    :model-value="f.tags || []"
+                    label=""
+                    compact
+                    :show-suggestions="false"
+                    placeholder="افزودن هشتگ به این پرسش..."
+                    @update:model-value="f.tags = $event"
+                  />
+                </div>
               </td>
               <td><span class="badge badge-neutral">{{ f.category }}</span></td>
-              <td><input v-model="f.is_published" type="checkbox" aria-label="وضعیت انتشار" /></td>
+              <td>
+                <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem">
+                  <label style="display: inline-flex; align-items: center; gap: 6px">
+                    <input v-model="f.is_published" type="checkbox" aria-label="وضعیت انتشار" />
+                    <span>انتشار عمومی</span>
+                  </label>
+                  <label style="display: inline-flex; align-items: center; gap: 6px">
+                    <input v-model="f.show_asker_name" type="checkbox" aria-label="نمایش نام پرسش‌کننده" />
+                    <span>نمایش نام</span>
+                  </label>
+                </div>
+              </td>
               <td>
                 <div style="display: flex; gap: 6px">
                   <button type="button" class="btn btn-primary btn-sm" @click="saveFaqRow(f)">ذخیره</button>

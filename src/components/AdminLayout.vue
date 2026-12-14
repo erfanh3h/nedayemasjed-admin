@@ -14,7 +14,7 @@ import {
   Moon,
   Newspaper,
   Settings,
-  Shield,
+  // Hidden for now: Shield,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -56,7 +56,7 @@ const navGroupsRaw: NavGroup[] = [
       { to: '/events', label: 'رویدادها و فرم‌ساز', icon: Calendar, perms: ['events.manage', 'registrations.manage'] },
       { to: '/news', label: 'اخبار و اطلاعیه‌ها', icon: Newspaper, perms: ['posts.manage'] },
       { to: '/youth', label: 'کانون نوجوانان', icon: Sparkles, perms: ['youth.manage', 'events.manage', 'registrations.manage'] },
-      { to: '/basij', label: 'پایگاه بسیج', icon: Shield, perms: ['basij.manage', 'events.manage', 'registrations.manage'] },
+      // Hidden for now: { to: '/basij', label: 'پایگاه بسیج', icon: Shield, perms: ['basij.manage', 'events.manage', 'registrations.manage'] },
       { to: '/media', label: 'رسانه', icon: Image, perms: ['media.manage'] },
     ],
   },
@@ -86,7 +86,8 @@ const navGroups = computed(() =>
     .filter((group) => group.items.length > 0),
 )
 
-const canQuickCash = computed(() => adminStore.hasAnyPermission(['payments.cash', 'payments.view']))
+// Hidden for now: const canQuickCash = computed(() => adminStore.hasAnyPermission(['payments.cash', 'payments.view']))
+const canQuickCash = computed(() => false)
 
 const currentNavLabel = computed(() => {
   for (const group of navGroupsRaw) {

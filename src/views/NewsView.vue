@@ -4,6 +4,7 @@ import { Edit3, Eye, Newspaper, Paperclip, Pin, Plus, Search, Trash2, X } from '
 import AdminLayout from '../components/AdminLayout.vue'
 import ChannelAttachmentsPicker, { type DraftAttachmentItem } from '../components/ChannelAttachmentsPicker.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -23,7 +24,6 @@ const toDate = ref('')
 
 const coverFile = ref<File | null>(null)
 const draftAttachments = ref<DraftAttachmentItem[]>([])
-const tagsText = ref('')
 
 const form = reactive({
   title: '',
@@ -32,6 +32,7 @@ const form = reactive({
   category: 'news' as PostItem['category'],
   cover_image_url: '',
   eitaa_message_url: '',
+  tags: [] as string[],
   is_pinned: false,
   is_published: true,
   show_in_header: false,
@@ -87,7 +88,11 @@ const filteredPosts = computed(() => {
     if (statusFilter.value === 'published' && !p.is_published) return false
     if (statusFilter.value === 'draft' && p.is_published) return false
     if (!q) return true
-    return p.title.toLowerCase().includes(q) || (p.summary || '').toLowerCase().includes(q)
+    return (
+      p.title.toLowerCase().includes(q) ||
+      (p.summary || '').toLowerCase().includes(q) ||
+      (p.tags || []).some((t) => t.toLowerCase().includes(q))
+    )
   })
 })
 
@@ -95,13 +100,13 @@ function reset() {
   editingId.value = null
   coverFile.value = null
   draftAttachments.value = []
-  tagsText.value = ''
   form.title = ''
   form.summary = ''
   form.content = ''
   form.category = 'news'
   form.cover_image_url = ''
   form.eitaa_message_url = ''
+  form.tags = []
   form.is_pinned = false
   form.is_published = true
   form.show_in_header = false
@@ -116,10 +121,10 @@ function startEdit(p: PostItem) {
   form.category = p.category
   form.cover_image_url = p.cover_image_url
   form.eitaa_message_url = p.eitaa_message_url
+  form.tags = [...(p.tags || [])]
   form.is_pinned = p.is_pinned
   form.is_published = p.is_published
   form.show_in_header = Boolean(p.show_in_header)
-  tagsText.value = (p.tags || []).join('، ')
   draftAttachments.value = (p.attachments || []).map((att, idx) => ({
     key: att.id || `existing-${idx}-${att.url}`,
     file: null,
@@ -178,11 +183,6 @@ async function savePost() {
       }
     }
 
-    const tags = tagsText.value
-      .split(/[،,#]/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-
     const payload = {
       title: form.title,
       summary: form.summary,
@@ -190,7 +190,7 @@ async function savePost() {
       category: form.category,
       cover_image_url: coverUrl,
       attachments: uploadedAttachments,
-      tags,
+      tags: form.tags,
       eitaa_message_url: form.eitaa_message_url,
       is_pinned: form.is_pinned,
       is_published: form.is_published,
@@ -286,9 +286,8 @@ onMounted(() => { loadPosts(); loadNewsCategories() })
           <label>لینک پیام ایتا (اختیاری)</label>
           <input v-model="form.eitaa_message_url" class="input" dir="ltr" placeholder="https://eitaa.com/..." />
         </div>
-        <div class="field">
-          <label>برچسب‌ها (با کاما جدا کنید)</label>
-          <input v-model="tagsText" class="input" placeholder="مثلاً: ایتا، اطلاعیه، مراسم" />
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="form.tags" />
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>خلاصه خبر</label>
@@ -380,6 +379,9 @@ onMounted(() => { loadPosts(); loadNewsCategories() })
                   <span v-if="p.is_pinned" class="pin-tag"><Pin :size="12" /> سنجاق‌شده</span>
                 </div>
                 <div v-if="p.summary" class="muted text-sm summary-trim">{{ p.summary }}</div>
+                <div v-if="p.tags?.length" class="table-tags">
+                  <span v-for="t in p.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
               </td>
               <td><span class="badge badge-neutral">{{ catLabel(p.category) }}</span></td>
               <td class="tabular">
@@ -478,5 +480,21 @@ onMounted(() => { loadPosts(); loadNewsCategories() })
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+.table-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.table-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 6px;
 }
 </style>

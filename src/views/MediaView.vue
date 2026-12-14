@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Archive, Copy, FileText, Film, Image as ImageIcon, Music, Search, Trash2, Upload } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Archive, Copy, Edit3, FileText, Film, Image as ImageIcon, Music, Search, Trash2, Upload, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 import type { MediaItem } from '../types'
@@ -12,11 +13,21 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const title = ref('')
 const category = ref('gallery')
 const isPublic = ref(true)
+const uploadTags = ref<string[]>([])
 const uploading = ref(false)
 const searchQuery = ref('')
 const typeFilter = ref('')
 const categoryFilter = ref('')
 const archiveFilter = ref('')
+const editingMedia = ref<MediaItem | null>(null)
+const savingEdit = ref(false)
+const editForm = reactive({
+  title: '',
+  category: 'gallery',
+  description: '',
+  is_public_gallery: true,
+  tags: [] as string[],
+})
 
 const mediaCategoryLabels: Record<string, string> = {
   gallery: 'گالری تصاویر',
@@ -43,7 +54,11 @@ const filteredMedia = computed(() => {
     if (archiveFilter.value === 'public' && !m.is_public_gallery) return false
     if (archiveFilter.value === 'internal' && m.is_public_gallery) return false
     if (!q) return true
-    return (m.title || '').toLowerCase().includes(q) || m.url.toLowerCase().includes(q)
+    return (
+      (m.title || '').toLowerCase().includes(q) ||
+      m.url.toLowerCase().includes(q) ||
+      (m.tags || []).some((t) => t.toLowerCase().includes(q))
+    )
   })
 })
 
@@ -82,12 +97,16 @@ async function handleUpload() {
       fd.append('title', files.length === 1 ? title.value : '')
       fd.append('category', category.value)
       fd.append('is_public_gallery', String(isPublic.value))
+      if (uploadTags.value.length) {
+        fd.append('tags', JSON.stringify(uploadTags.value))
+      }
       const uploaded = await AdminApi.uploadMedia(fd)
       if (uploaded.compressed && uploaded.original_size_bytes && uploaded.original_size_bytes > uploaded.size_bytes) {
         savedBytes += uploaded.original_size_bytes - uploaded.size_bytes
       }
     }
     title.value = ''
+    uploadTags.value = []
     if (fileInput.value) fileInput.value.value = ''
     const savedMsg = savedBytes > 1024 ? ` (صرفه‌جویی ${Math.round(savedBytes / 1024)} KB با فشرده‌سازی)` : ''
     adminStore.toast(`${files.length} فایل با موفقیت روی سرور آپلود شد${savedMsg}.`, 'success')
@@ -117,6 +136,36 @@ async function removeMedia(id: string) {
   await AdminApi.deleteMedia(id)
   adminStore.toast('فایل از سرور حذف شد.', 'info')
   await loadMedia()
+}
+
+function startEditMedia(m: MediaItem) {
+  editingMedia.value = m
+  editForm.title = m.title || ''
+  editForm.category = m.category || 'gallery'
+  editForm.description = m.description || ''
+  editForm.is_public_gallery = Boolean(m.is_public_gallery)
+  editForm.tags = [...(m.tags || [])]
+}
+
+async function saveMediaEdit() {
+  if (!editingMedia.value) return
+  savingEdit.value = true
+  try {
+    await AdminApi.updateMedia(editingMedia.value.id, {
+      title: editForm.title.trim(),
+      category: editForm.category,
+      description: editForm.description.trim(),
+      is_public_gallery: editForm.is_public_gallery,
+      tags: editForm.tags,
+    })
+    adminStore.toast('اطلاعات و هشتگ‌های رسانه ذخیره شد.', 'success')
+    editingMedia.value = null
+    await loadMedia()
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در ویرایش رسانه', 'error')
+  } finally {
+    savingEdit.value = false
+  }
 }
 
 onMounted(loadMedia)
@@ -159,6 +208,9 @@ onMounted(loadMedia)
             <Upload :size="15" />
             <span>{{ uploading ? 'در حال آپلود...' : 'آپلود روی سرور' }}</span>
           </button>
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="uploadTags" />
         </div>
       </form>
     </div>
@@ -218,10 +270,22 @@ onMounted(loadMedia)
                 {{ m.is_public_gallery ? 'آرشیو عمومی' : 'فقط فرم' }}
               </span>
             </div>
+            <div v-if="m.tags?.length" class="table-tags">
+              <span v-for="t in m.tags" :key="t" class="table-tag">#{{ t }}</span>
+            </div>
             <div class="muted text-sm media-url" dir="ltr">{{ m.url }}</div>
             <div class="media-actions">
               <button type="button" class="btn btn-outline btn-sm" style="flex: 1" @click="copyUrl(m.url)">
                 <Copy :size="13" /> کپی لینک
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm btn-icon"
+                title="ویرایش عنوان و هشتگ‌ها"
+                :aria-label="`ویرایش ${m.title}`"
+                @click="startEditMedia(m)"
+              >
+                <Edit3 :size="14" />
               </button>
               <button
                 type="button"
@@ -243,6 +307,48 @@ onMounted(loadMedia)
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Edit Media Metadata & Hashtags Modal -->
+    <div v-if="editingMedia" class="modal-backdrop" @click.self="editingMedia = null">
+      <div class="card modal-card">
+        <div class="card-header">
+          <h3 class="card-title"><Edit3 :size="16" /> ویرایش مشخصات و هشتگ‌های رسانه</h3>
+          <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="بستن" @click="editingMedia = null">
+            <X :size="16" />
+          </button>
+        </div>
+        <form class="form-grid" @submit.prevent="saveMediaEdit">
+          <div class="field">
+            <label>عنوان رسانه</label>
+            <input v-model="editForm.title" class="input" required />
+          </div>
+          <div class="field">
+            <label>دسته‌بندی</label>
+            <select v-model="editForm.category" class="select">
+              <option v-for="(label, key) in mediaCategoryLabels" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: 1 / -1">
+            <label>توضیحات</label>
+            <input v-model="editForm.description" class="input" placeholder="توضیح کوتاه رسانه..." />
+          </div>
+          <div class="field" style="grid-column: 1 / -1">
+            <HashtagInput v-model="editForm.tags" />
+          </div>
+          <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem">
+              <input v-model="editForm.is_public_gallery" type="checkbox" /> نمایش در گالری عمومی
+            </label>
+            <div style="display: flex; gap: 8px">
+              <button type="button" class="btn btn-outline btn-sm" @click="editingMedia = null">انصراف</button>
+              <button type="submit" class="btn btn-primary btn-sm" :disabled="savingEdit">
+                {{ savingEdit ? 'در حال ذخیره...' : 'ذخیره تغییرات' }}
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   </AdminLayout>
@@ -330,5 +436,23 @@ onMounted(loadMedia)
   gap: 6px;
   margin-top: auto;
   padding-top: 8px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(9, 13, 18, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-card {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
 }
 </style>

@@ -21,6 +21,7 @@ import {
 import AdminLayout from '../components/AdminLayout.vue'
 import CategoryManagerModal from '../components/CategoryManagerModal.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -34,9 +35,7 @@ const canCash = computed(() => adminStore.hasAnyPermission(['payments.cash', 'pa
 const canReviewCard = computed(() => adminStore.hasAnyPermission(['payments.review', 'payments.view']))
 const canCampaigns = computed(() => adminStore.hasPermission('campaigns.manage'))
 const canReports = computed(() => adminStore.hasPermission('reports.view'))
-const activeTab = ref<'payments' | 'campaigns' | 'transparency'>(
-  canPayments.value ? 'payments' : canCampaigns.value ? 'campaigns' : 'transparency',
-)
+const activeTab = ref<'payments' | 'campaigns' | 'transparency'>('campaigns')
 const CASH_PRESETS = [
   { value: 50_000, label: '۵۰ هزار' },
   { value: 100_000, label: '۱۰۰ هزار' },
@@ -90,12 +89,55 @@ const form = reactive({
   category: 'کمک مومنانه و خیریه',
   cover_image_url: '',
   goal_amount_toman: 10000000,
+  collected_amount_toman: 0,
   is_unlimited: false,
   allow_guest: true,
   is_active: true,
   is_featured: true,
   show_in_header: false,
+  tags: [] as string[],
 })
+
+const QUICK_AMOUNT_STEPS = [
+  { delta: 100_000, label: '+۱۰۰ هـ' },
+  { delta: 500_000, label: '+۵۰۰ هـ' },
+  { delta: 1_000_000, label: '+۱ م' },
+  { delta: 5_000_000, label: '+۵ م' },
+]
+const adjustingCampaignId = ref<string | null>(null)
+const adjustAmountInput = ref(0)
+const savingAmountId = ref<string | null>(null)
+
+function openExactAmountEditor(c: CampaignItem) {
+  adjustingCampaignId.value = c.id
+  adjustAmountInput.value = c.collected_amount_toman || 0
+}
+
+async function updateCampaignCollectedAmount(c: CampaignItem, value: number, mode: 'add' | 'set') {
+  if (savingAmountId.value) return
+  const nextVal = Math.max(0, Math.floor(mode === 'add' ? (c.collected_amount_toman || 0) + value : value))
+  savingAmountId.value = c.id
+  try {
+    const updated = await AdminApi.updateCampaign(c.id, { collected_amount_toman: nextVal })
+    Object.assign(c, updated)
+    adjustingCampaignId.value = null
+    adminStore.toast(`مبلغ «${c.title}» به ${fmt(nextVal)} تومان به‌روزرسانی شد.`, 'success')
+  } catch (err) {
+    adminStore.toast(err instanceof Error ? err.message : 'خطا در تغییر مبلغ پویش', 'error')
+  } finally {
+    savingAmountId.value = null
+  }
+}
+
+function campaignPct(c: CampaignItem): number {
+  if (c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0) return 0
+  return Math.min(100, Math.round(((c.collected_amount_toman || 0) / c.goal_amount_toman) * 100))
+}
+
+function isCampaignCompleted(c: CampaignItem): boolean {
+  if (c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0) return false
+  return Boolean(c.is_completed) || (c.collected_amount_toman || 0) >= c.goal_amount_toman
+}
 
 function fmt(n: number) {
   return new Intl.NumberFormat('fa-IR').format(n || 0)
@@ -200,11 +242,13 @@ function resetCampaignForm() {
   form.description = ''
   form.cover_image_url = ''
   form.goal_amount_toman = 10000000
+  form.collected_amount_toman = 0
   form.is_unlimited = false
   form.allow_guest = true
   form.is_active = true
   form.is_featured = true
   form.show_in_header = false
+  form.tags = []
 }
 
 function editCampaign(c: CampaignItem) {
@@ -216,10 +260,12 @@ function editCampaign(c: CampaignItem) {
   form.cover_image_url = c.cover_image_url || ''
   form.is_unlimited = Boolean(c.is_unlimited) || !c.goal_amount_toman || c.goal_amount_toman <= 0
   form.goal_amount_toman = form.is_unlimited ? 0 : c.goal_amount_toman
+  form.collected_amount_toman = c.collected_amount_toman || 0
   form.allow_guest = c.allow_guest
   form.is_active = c.is_active
   form.is_featured = c.is_featured
   form.show_in_header = Boolean(c.show_in_header)
+  form.tags = [...(c.tags || [])]
   showCashForm.value = false
   showForm.value = true
 }
@@ -228,7 +274,12 @@ async function saveCampaign() {
   savingCampaign.value = true
   try {
     const coverUrl = await resolveCoverUpload(form.cover_image_url, campaignCoverFile.value, 'campaigns', form.title)
-    const payload = { ...form, goal_amount_toman: form.is_unlimited ? 0 : Math.max(0, Number(form.goal_amount_toman || 0)), cover_image_url: coverUrl }
+    const payload = {
+      ...form,
+      goal_amount_toman: form.is_unlimited ? 0 : Math.max(0, Number(form.goal_amount_toman || 0)),
+      collected_amount_toman: Math.max(0, Math.floor(Number(form.collected_amount_toman || 0))),
+      cover_image_url: coverUrl,
+    }
     if (editingCampaignId.value) {
       await AdminApi.updateCampaign(editingCampaignId.value, payload)
       adminStore.toast('پویش ویرایش شد.', 'success')
@@ -359,7 +410,7 @@ watch(() => adminStore.financeRefreshTick, () => {
 
 onMounted(async () => {
   await loadAll()
-  if (route.query.cash === '1' && canPayments.value) {
+  if (false && route.query.cash === '1' && canPayments.value) {
     adminStore.openQuickCash()
   }
 })
@@ -380,8 +431,9 @@ onMounted(async () => {
         <button v-if="adminStore.hasPermission('reports.export')" type="button" class="btn btn-outline btn-sm" @click="downloadExcel">
           <Download :size="15" /> خروجی اکسل
         </button>
+        <!-- Hidden for now: cash payment button -->
         <button
-          v-if="adminStore.hasPermission('payments.view')"
+          v-if="false && adminStore.hasPermission('payments.view')"
           type="button"
           class="btn btn-primary btn-sm"
           @click="showCashForm = !showCashForm; showForm = false"
@@ -401,11 +453,11 @@ onMounted(async () => {
 
     <!-- Summary Strip -->
     <div class="grid-kpis" style="margin-bottom: 20px">
-      <div class="card mini-stat">
+      <div v-if="false" class="card mini-stat">
         <span class="muted">مجموع تراکنش‌های تاییدشده (فیلتر فعلی)</span>
         <strong class="tabular">{{ fmt(totalPaidAmount) }} تومان</strong>
       </div>
-      <div class="card mini-stat">
+      <div v-if="false" class="card mini-stat">
         <span class="muted">فیش‌های نیازمند بررسی مدیر</span>
         <strong class="tabular" :style="{ color: pendingReviewCount > 0 ? 'var(--accent)' : 'var(--primary)' }">
           {{ fmt(pendingReviewCount) }} مورد
@@ -417,8 +469,8 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- Cash Registration Form -->
-    <div v-if="showCashForm && canCash" class="card form-panel">
+    <!-- Cash Registration Form (Hidden for now) -->
+    <div v-if="false && showCashForm && canCash" class="card form-panel">
       <div class="card-header">
         <h2 class="card-title"><Banknote :size="17" /> ثبت دریافت وجه نقدی حضوری (صندوق / نذورات در مسجد)</h2>
         <button type="button" class="btn btn-ghost btn-sm" @click="showCashForm = false">بستن</button>
@@ -466,6 +518,10 @@ onMounted(async () => {
         <div class="field">
           <label>شماره قبض کاغذی / مرجع</label>
           <input v-model="cashForm.receipt_number" class="input" dir="ltr" placeholder="مثلاً 1042" />
+          <div v-if="editingCampaignId" class="field">
+            <label>مبلغ جمع‌آوری‌شده فعلی (تومان)</label>
+            <input v-model.number="form.collected_amount_toman" type="number" min="0" step="1000" class="input" />
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>توضیحات</label>
@@ -520,6 +576,10 @@ onMounted(async () => {
               <InfinityIcon :size="14" /> بدون سقف — کاربران می‌توانند بدون محدودیت مبلغ مشارکت کنند
             </div>
           </div>
+          <div v-if="editingCampaignId" class="field">
+            <label>مبلغ جمع‌آوری‌شده فعلی (تومان)</label>
+            <input v-model.number="form.collected_amount_toman" type="number" min="0" step="1000" class="input" />
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <CoverImageUploader
@@ -530,6 +590,17 @@ onMounted(async () => {
             :title="form.title"
             label="تصویر شاخص پویش / خیریه (انتخاب فایل مستقیم داخل فرم)"
           />
+          <div v-if="editingCampaignId" class="field">
+            <label>مبلغ جمع‌آوری‌شده فعلی (تومان)</label>
+            <input v-model.number="form.collected_amount_toman" type="number" min="0" step="1000" class="input" />
+          </div>
+        </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="form.tags" />
+          <div v-if="editingCampaignId" class="field">
+            <label>مبلغ جمع‌آوری‌شده فعلی (تومان)</label>
+            <input v-model.number="form.collected_amount_toman" type="number" min="0" step="1000" class="input" />
+          </div>
         </div>
         <div class="field" style="grid-column: 1 / -1">
           <label>توضیحات پویش</label>
@@ -537,6 +608,7 @@ onMounted(async () => {
         </div>
         <div class="cash-foot" style="grid-column: 1 / -1">
           <div style="display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.86rem">
+            <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.is_active" type="checkbox" /> پویش فعال باشد</label>
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.allow_guest" type="checkbox" /> امکان مشارکت مهمان</label>
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.is_featured" type="checkbox" /> ویژه در صفحه اصلی</label>
             <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="form.show_in_header" type="checkbox" /> نمایش در هدر سایت</label>
@@ -550,7 +622,8 @@ onMounted(async () => {
 
     <!-- Segmented Switch -->
     <div class="seg-tabs" role="tablist">
-      <button v-if="canPayments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'payments' }" @click="activeTab = 'payments'">
+      <!-- Hidden for now: transactions & receipts tab -->
+      <button v-if="false && canPayments" type="button" role="tab" class="seg-tab" :class="{ active: activeTab === 'payments' }" @click="activeTab = 'payments'">
         <Wallet :size="15" />
         <span>تراکنش‌ها و بررسی فیش‌ها</span>
         <span class="seg-count">({{ fmt(payments.length) }})</span>
@@ -560,8 +633,9 @@ onMounted(async () => {
         <span>پویش‌های نذورات</span>
         <span class="seg-count">({{ fmt(campaigns.length) }})</span>
       </button>
+      <!-- Hidden for now: transparency tab -->
       <button
-        v-if="adminStore.hasPermission('reports.view')"
+        v-if="false && adminStore.hasPermission('reports.view')"
         type="button"
         role="tab"
         class="seg-tab"
@@ -721,9 +795,9 @@ onMounted(async () => {
         <table>
           <thead>
             <tr>
-              <th>عنوان پویش</th>
+              <th>عنوان پویش و وضعیت</th>
               <th>دسته‌بندی</th>
-              <th>مبلغ جمع‌آوری‌شده</th>
+              <th>مبلغ جمع‌آوری‌شده و تغییر سریع</th>
               <th>هدف مالی</th>
               <th>دسترسی</th>
               <th>عملیات</th>
@@ -731,9 +805,74 @@ onMounted(async () => {
           </thead>
           <tbody>
             <tr v-for="c in campaigns" :key="c.id">
-              <td><strong>{{ c.title }}</strong></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                  <strong>{{ c.title }}</strong>
+                  <span v-if="!c.is_active" class="badge badge-red">غیرفعال</span>
+                  <span v-else-if="isCampaignCompleted(c)" class="badge badge-blue">تکمیل‌شده</span>
+                  <span v-else class="badge badge-green">فعال</span>
+                </div>
+                <div v-if="c.tags?.length" class="table-tags">
+                  <span v-for="t in c.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
+              </td>
               <td><span class="badge badge-neutral">{{ c.category }}</span></td>
-              <td class="tabular"><strong>{{ fmt(c.collected_amount_toman) }}</strong> تومان</td>
+              <td class="tabular" style="min-width: 260px">
+                <div class="camp-amt-head">
+                  <strong>{{ fmt(c.collected_amount_toman) }}</strong>
+                  <span class="muted text-sm">تومان</span>
+                  <span v-if="!c.is_unlimited && c.goal_amount_toman > 0" class="camp-pct-pill">
+                    {{ fmt(campaignPct(c)) }}٪
+                  </span>
+                </div>
+                <div v-if="!c.is_unlimited && c.goal_amount_toman > 0" class="camp-mini-track">
+                  <div class="camp-mini-fill" :style="{ width: `${campaignPct(c)}%` }" />
+                </div>
+
+                <div v-if="adminStore.hasPermission('campaigns.manage')" class="camp-adjust-bar">
+                  <button
+                    v-for="step in QUICK_AMOUNT_STEPS"
+                    :key="step.delta"
+                    type="button"
+                    class="quick-step-btn"
+                    :disabled="savingAmountId === c.id"
+                    :title="`افزایش ${fmt(step.delta)} تومان`"
+                    @click="updateCampaignCollectedAmount(c, step.delta, 'add')"
+                  >
+                    {{ step.label }}
+                  </button>
+                  <button
+                    type="button"
+                    class="quick-step-btn is-edit"
+                    :disabled="savingAmountId === c.id"
+                    @click="adjustingCampaignId === c.id ? (adjustingCampaignId = null) : openExactAmountEditor(c)"
+                  >
+                    <Edit3 :size="11" /> تغییر دقیق
+                  </button>
+                </div>
+
+                <form
+                  v-if="adjustingCampaignId === c.id"
+                  class="exact-amt-form"
+                  @submit.prevent="updateCampaignCollectedAmount(c, adjustAmountInput, 'set')"
+                >
+                  <input
+                    v-model.number="adjustAmountInput"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    class="input exact-amt-input"
+                    dir="ltr"
+                    aria-label="مبلغ جدید به تومان"
+                  />
+                  <button type="submit" class="btn btn-primary btn-sm" :disabled="savingAmountId === c.id">
+                    ثبت
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" @click="adjustingCampaignId = null">
+                    لغو
+                  </button>
+                </form>
+              </td>
               <td class="tabular">
                 <span v-if="c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0" class="badge badge-green">بدون سقف (نامحدود)</span>
                 <template v-else>{{ fmt(c.goal_amount_toman) }} تومان</template>
@@ -1062,4 +1201,31 @@ onMounted(async () => {
 }
 .card-edit-form { display: flex; flex-direction: column; gap: 12px; }
 .card-edit-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
+
+.camp-amt-head { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+.camp-pct-pill {
+  margin-right: auto; font-size: 0.72rem; font-weight: 800; padding: 1px 7px;
+  border-radius: 999px; background: var(--primary-soft); color: var(--primary);
+}
+.camp-mini-track {
+  height: 5px; border-radius: 999px; background: var(--bg-surface-2);
+  overflow: hidden; margin-top: 5px; border: 1px solid var(--border);
+}
+.camp-mini-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width 0.25s ease;
+}
+.camp-adjust-bar { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.quick-step-btn {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+  border: 1px solid var(--border-strong); background: var(--bg-surface-2);
+  color: var(--primary); cursor: pointer; transition: all 0.14s ease;
+}
+.quick-step-btn:hover:not(:disabled) { background: var(--primary); color: #fff; border-color: var(--primary); }
+.quick-step-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.quick-step-btn.is-edit { color: var(--text-main); }
+.quick-step-btn.is-edit:hover:not(:disabled) { background: var(--text-main); color: var(--bg-card); border-color: var(--text-main); }
+.exact-amt-form { display: flex; gap: 6px; align-items: center; margin-top: 7px; }
+.exact-amt-input { max-width: 145px; padding: 5px 8px; font-size: 0.82rem; }
 </style>

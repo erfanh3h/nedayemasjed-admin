@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Calendar, ClipboardList, Download, Edit3, Plus, Shield, Sparkles, Trash2, X } from 'lucide-vue-next'
 import AdminLayout from '../components/AdminLayout.vue'
 import CoverImageUploader from '../components/CoverImageUploader.vue'
+import HashtagInput from '../components/HashtagInput.vue'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
@@ -83,6 +84,7 @@ const youthForm = reactive({
   action_label: 'اعلام آمادگی / ثبت‌نام',
   action_url: '',
   linked_event_slug: '',
+  tags: [] as string[],
   is_active: true,
   order: 1,
 })
@@ -102,6 +104,7 @@ const basijForm = reactive({
   action_label: 'اعلام آمادگی / عضویت',
   action_url: '',
   linked_event_slug: '',
+  tags: [] as string[],
   is_active: true,
   order: 1,
 })
@@ -127,6 +130,7 @@ const hubEventForm = reactive({
   status: 'published' as EventItem['status'],
   is_featured: false,
   show_in_header: false,
+  tags: [] as string[],
 })
 
 const youthEvents = computed(() => allEvents.value.filter((e) => e.category === 'youth'))
@@ -174,6 +178,7 @@ function resetYouth() {
     action_label: 'اعلام آمادگی / ثبت‌نام',
     action_url: '',
     linked_event_slug: '',
+    tags: [],
     is_active: true,
     order: youthPrograms.value.length + 1,
   })
@@ -182,7 +187,7 @@ function resetYouth() {
 function editYouth(y: YouthProgramItem) {
   editingYouthId.value = y.id
   youthCoverFile.value = null
-  Object.assign(youthForm, { event_date: '', ...y })
+  Object.assign(youthForm, { event_date: '', ...y, tags: [...(y.tags || [])] })
   showYouthForm.value = true
 }
 
@@ -221,6 +226,7 @@ function resetBasij() {
     action_label: 'اعلام آمادگی / عضویت',
     action_url: '',
     linked_event_slug: '',
+    tags: [],
     is_active: true,
     order: basijPrograms.value.length + 1,
   })
@@ -229,7 +235,7 @@ function resetBasij() {
 function editBasij(b: BasijProgramItem) {
   editingBasijId.value = b.id
   basijCoverFile.value = null
-  Object.assign(basijForm, { event_date: '', ...b })
+  Object.assign(basijForm, { event_date: '', ...b, tags: [...(b.tags || [])] })
   showBasijForm.value = true
 }
 
@@ -272,6 +278,7 @@ function openNewHubEvent(cat: 'youth' | 'basij') {
     status: 'published',
     is_featured: false,
     show_in_header: false,
+    tags: [],
   })
   showHubEventForm.value = true
 }
@@ -295,6 +302,7 @@ function editHubEvent(evt: EventItem) {
     status: evt.status,
     is_featured: evt.is_featured,
     show_in_header: Boolean(evt.show_in_header),
+    tags: [...(evt.tags || [])],
   })
   showHubEventForm.value = true
 }
@@ -409,6 +417,9 @@ onMounted(loadAll)
             label="تصویر برنامه نوجوانان (انتخاب فایل مستقیم داخل فرم)"
           />
         </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="youthForm.tags" />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="youthForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
           <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="youthForm.is_active" type="checkbox" /> فعال</label>
@@ -421,7 +432,12 @@ onMounted(loadAll)
           <thead><tr><th>عنوان</th><th>دسته</th><th>زمان</th><th>مربی</th><th>عملیات</th></tr></thead>
           <tbody>
             <tr v-for="y in youthPrograms" :key="y.id">
-              <td><strong>{{ y.title }}</strong></td>
+              <td>
+                <strong>{{ y.title }}</strong>
+                <div v-if="y.tags?.length" class="table-tags">
+                  <span v-for="t in y.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
+              </td>
               <td><span class="badge badge-neutral">{{ y.category }}</span></td>
               <td><div>{{ y.event_date || '—' }}</div><div v-if="y.schedule" class="muted text-sm">{{ y.schedule }}</div></td>
               <td>{{ y.mentor_name || '—' }}</td>
@@ -495,6 +511,9 @@ onMounted(loadAll)
             label="تصویر شاخص رویداد"
           />
         </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="hubEventForm.tags" />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>خلاصه</label><input v-model="hubEventForm.summary" class="input" /></div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="hubEventForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px">
@@ -516,6 +535,9 @@ onMounted(loadAll)
               <td>
                 <strong>{{ evt.title }}</strong>
                 <div class="muted text-sm">{{ evt.location }}</div>
+                <div v-if="evt.tags?.length" class="table-tags">
+                  <span v-for="t in evt.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
               </td>
               <td>{{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></td>
               <td class="tabular">{{ fmt(evt.registered_count) }} / {{ evt.capacity ? fmt(evt.capacity) : '∞' }}</td>
@@ -567,6 +589,9 @@ onMounted(loadAll)
             label="تصویر فعالیت بسیج (انتخاب فایل مستقیم داخل فرم)"
           />
         </div>
+        <div class="field" style="grid-column: 1 / -1">
+          <HashtagInput v-model="basijForm.tags" />
+        </div>
         <div class="field" style="grid-column: 1 / -1"><label>توضیحات</label><textarea v-model="basijForm.description" class="textarea" rows="2" /></div>
         <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center">
           <label style="display: inline-flex; align-items: center; gap: 6px"><input v-model="basijForm.is_active" type="checkbox" /> فعال</label>
@@ -579,7 +604,12 @@ onMounted(loadAll)
           <thead><tr><th>عنوان</th><th>دسته</th><th>زمان</th><th>مسئول</th><th>عملیات</th></tr></thead>
           <tbody>
             <tr v-for="b in basijPrograms" :key="b.id">
-              <td><strong>{{ b.title }}</strong></td>
+              <td>
+                <strong>{{ b.title }}</strong>
+                <div v-if="b.tags?.length" class="table-tags">
+                  <span v-for="t in b.tags" :key="t" class="table-tag">#{{ t }}</span>
+                </div>
+              </td>
               <td><span class="badge badge-neutral">{{ b.category }}</span></td>
               <td><div>{{ b.event_date || '—' }}</div><div v-if="b.schedule" class="muted text-sm">{{ b.schedule }}</div></td>
               <td>{{ b.coordinator_name || '—' }}</td>
