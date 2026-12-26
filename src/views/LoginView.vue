@@ -6,7 +6,7 @@ import { AdminApi } from '../services/adminApi'
 import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
-const logoSrc = `${import.meta.env.BASE_URL}logo.jpg`
+const logoSrc = `${import.meta.env.BASE_URL}logo.webp`
 const username = ref('admin')
 const password = ref('')
 const showPassword = ref(false)
@@ -165,21 +165,19 @@ async function handleLogin() {
 }
 
 .logo-frame {
-  width: 64px;
-  height: 64px;
+  width: 84px;
+  height: 84px;
   margin: 0 auto 14px;
-  padding: 4px;
-  border-radius: 16px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface-2);
+  display: grid;
+  place-items: center;
 }
 
 .login-logo {
   width: 100%;
   height: 100%;
-  border-radius: 12px;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
+  filter: drop-shadow(0 4px 12px rgba(13, 122, 110, 0.28));
 }
 
 .login-title {

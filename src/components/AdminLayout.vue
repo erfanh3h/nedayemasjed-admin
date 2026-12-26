@@ -27,7 +27,7 @@ import { adminStore } from '../stores/adminStore'
 
 const router = useRouter()
 const route = useRoute()
-const logoSrc = `${import.meta.env.BASE_URL}logo.jpg`
+const logoSrc = `${import.meta.env.BASE_URL}logo.webp`
 const mobileOpen = ref(false)
 
 interface NavItem {
@@ -274,12 +274,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .logo-img {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  object-fit: cover;
-  border: 1px solid var(--border-subtle);
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
   flex-shrink: 0;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.28));
 }
 
 .brand-meta {
